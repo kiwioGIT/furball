@@ -38,18 +38,19 @@ void print_out_tree(ptree_node_t* tree){
 
 
 int main(int arglen, char** args){
-    token_page_t page = tokenize("{\
+    token_page_t page = tokenize("fn f(int x) -> int {\
         if (a) {\
-            int z = 12;\
+            int z = 123 == qwe || qwe;\
         }\
         else {\
             f = 100;\
+            int x = 3123;\
         }\
     }");
     print_out_token_page(page);
     printf("\n");
     size_t pos = 0;
     
-    print_out_tree(parse_S(page, &pos));
+    print_out_tree(parse_function(page, &pos));
     return 0;
 }
