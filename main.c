@@ -9,7 +9,7 @@
 
 
 
-void print_out_tree_impl(ptree_node_t* tree, char* pref, int pref_end){
+void print_out_tree_impl(astree_node_t* tree, char* pref, int pref_end){
     printf("%s", pref);
     printf("-----> ");
     print_token(tree->token);
@@ -32,7 +32,7 @@ void print_out_tree_impl(ptree_node_t* tree, char* pref, int pref_end){
     }
 }
 
-void print_out_tree(ptree_node_t* tree){
+void print_out_tree(astree_node_t* tree){
     char c[1000] = {0};
     print_out_tree_impl(tree, c, 0);
 }
@@ -88,7 +88,7 @@ int main(int argc, char** argv){
     if (do_print_lexer_out) print_out_token_page(page);
     printf("\n\n");
     size_t pos = 0;
-    ptree_node_t* s_tree = parse_program(page, &pos);
+    astree_node_t* s_tree = parse_program(page, &pos);
     if (do_print_parser_out) print_out_tree(s_tree);
     free(text);
     fclose(file);
