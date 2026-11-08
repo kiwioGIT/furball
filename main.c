@@ -12,7 +12,7 @@
 void print_out_tree_impl(astree_node_t* tree, char* pref, int pref_end){
     printf("%s", pref);
     printf("-----> ");
-    print_token(tree->token);
+    print_node(tree);
     putchar('\n');
 
     char new_pref[50];
@@ -88,6 +88,10 @@ int main(int argc, char** argv){
     if (do_print_lexer_out) print_out_token_page(page);
     printf("\n\n");
     size_t pos = 0;
+
+
+    
+
     astree_node_t* s_tree = parse_program(page, &pos);
     if (do_print_parser_out) print_out_tree(s_tree);
     free(text);
