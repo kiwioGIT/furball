@@ -10,7 +10,10 @@
 typedef enum {
     TK_ERROR,
 
-    TK_VALUE,
+    TK_INT_LITERAL,
+    TK_FLOAT_LITERAL,
+    TK_CHAR_LITERAL,
+    TK_STRING_LITERAL,
 
     TK_ADD,
     TK_SUB,
@@ -73,10 +76,18 @@ typedef enum {
 } token_type;
 
 
+
+
+typedef struct dyn_string {
+    char* data;
+    int size;
+} dyn_string_t;
+
 typedef union {
     long long i;
     float f;
-    char s[32]; 
+    char c;
+    dyn_string_t s; 
 } token_value_type;
 
 typedef struct token {
@@ -106,6 +117,15 @@ static char operator_chars[] = {
     '+', '-', '*', '/', '!', '=', '<', '>', '|', '&'
 };
 
+
+dyn_string_t dyn_str_from_view(char* view_start, size_t view_len){
+    dyn_string_t d_str = {.data = NULL, .size = view_len};
+    d_str.data = (char*)malloc(view_len + 1);
+    memcpy(d_str.data, view_start, view_len);
+    d_str.data[view_len] = 0;
+    
+    return d_str;
+}
 
 static bool is_digit(char ch){
     return ch >= '0' && ch <= '9';
@@ -211,8 +231,7 @@ token_t name_to_token(char* str, char* str_end){
 
     token_t tk;
     tk.type = TK_IDENTIFIER;
-    memcpy(tk.value.s, str, str_end - str);
-    tk.value.s[str_end - str] = 0;
+    tk.value.s = dyn_str_from_view(str, str_end - str);
     return tk;
 }
 
@@ -276,28 +295,91 @@ void add_token_to_page(token_page_t* page, token_t tk){
 
 
 
-bool try_read_value(char** i_str, token_page_t* page){
+bool try_read_scalar_literal(char** i_str, token_page_t* page){
     if (!is_digit(*(*i_str))){ return false;}
 
     char* str_start = *i_str;
-
-    while (!is_name_ender(**i_str)) {++(*i_str); }
+    bool is_decimal = false;
+    while (!is_name_ender(**i_str)) {
+        if (**i_str == '.') {
+            is_decimal = true;
+        }
+        ++(*i_str);
+    }
 
     char* str_end = *i_str;
 
-    long value = strtol(str_start, &str_end, 10);
+    if (is_decimal){
+        float value = strtof(str_start, &str_end);
 
-    // Error
-    if (str_end == str_start){
-        add_token_to_page(page, (token_t){.type = TK_ERROR});
+        // Error
+        if (str_end == str_start){
+            add_token_to_page(page, (token_t){.type = TK_ERROR});
 
+            return true;
+        }
+        token_t new_token;
+        new_token.type = TK_FLOAT_LITERAL;
+        new_token.value.f = value;
+
+        add_token_to_page(page, new_token);
         return true;
     }
+    else {
+        long value = strtol(str_start, &str_end, 10);
 
-    add_token_to_page(page, (token_t){.type = TK_VALUE, .value = value});
+        // Error
+        if (str_end == str_start){
+            add_token_to_page(page, (token_t){.type = TK_ERROR});
+
+            return true;
+        }
+        token_t new_token;
+        new_token.type = TK_INT_LITERAL;
+        new_token.value.i = value;
+
+        add_token_to_page(page, new_token);
+        return true;
+        }
+}
+
+bool try_read_char_literal(char** i_str, token_page_t* page){
+    if (**i_str != '\''){ return false;}
+
+    ++(*i_str);
+    char* str_start = *i_str;
+    
+    while (**i_str != '\'') {++(*i_str); }
+
+    char* str_end = *i_str;
+    ++(*i_str);
+
+    if (str_end - str_start == 1){
+        add_token_to_page(page, (token_t){.type = TK_CHAR_LITERAL, .value = str_start[0]});
+    }
+    else {
+        add_token_to_page(page, (token_t){.type = TK_ERROR, .value = 0});
+    }
     return true;
 }
 
+bool try_read_string_literal(char** i_str, token_page_t* page){
+    if (**i_str != '"'){ return false;}
+
+    ++(*i_str);
+    char* str_start = *i_str;
+
+    while (**i_str != '"') {++(*i_str); }
+
+    char* str_end = *i_str;
+    ++(*i_str);
+
+    token_t new_token;
+    new_token.type = TK_STRING_LITERAL;
+    new_token.value.s = dyn_str_from_view(str_start, str_end - str_start);
+    add_token_to_page(page, new_token);
+    return true;
+}
 
 bool try_read_name(char** i_str, token_page_t* page){
     if (!is_name_start(**i_str)){ return false; }
@@ -309,7 +391,6 @@ bool try_read_name(char** i_str, token_page_t* page){
     add_token_to_page(page, name_to_token(str_start, *i_str));
     return true;
 }
-
 
 
 bool try_read_operator(char** i_str, token_page_t* page){
@@ -363,10 +444,12 @@ token_page_t tokenize(char* i_str){
 
         if (!*i_str){return page;}
         
-        if (try_read_atomic    (&i_str, &page));
-        else if (try_read_value     (&i_str, &page));
-        else if (try_read_name      (&i_str, &page));
-        else if (try_read_operator  (&i_str, &page));
+        if      (try_read_atomic        (&i_str, &page));
+        else if (try_read_scalar_literal   (&i_str, &page));
+        else if (try_read_name          (&i_str, &page));
+        else if (try_read_operator      (&i_str, &page));
+        else if (try_read_char_literal  (&i_str, &page));
+        else if (try_read_string_literal(&i_str, &page));
         else {
             printf("uknown token start: %c\n", *i_str);
             ++i_str;
@@ -381,13 +464,19 @@ void print_token(token_t tk){
     switch (tk.type)
     {
     case TK_ERROR:
-        printf("ERR_INVALID_STRING->%s, first char: %i", tk.value.s, tk.value.s[0]);
+        printf("ERR_INVALID_STRING->%s, first char: %i", tk.value.s, tk.value.s.data[0]);
         break;
-    case TK_VALUE:
-        printf("VALUE-%i", tk.value.i);
+    case TK_INT_LITERAL:
+        printf("INT_LITERAL-%i", tk.value.i);
+        break;
+    case TK_STRING_LITERAL:
+        printf("STRING_LITERAL-%s", tk.value.s.data);
+        break;
+    case TK_CHAR_LITERAL:
+        printf("CHAR_LITERAL-%c", tk.value.c);
         break;
     case TK_IDENTIFIER:
-        printf("ID-%s", tk.value.s);
+        printf("ID-%s", tk.value.s.data);
         break;
     case TK_MUL:
         printf("MULL");

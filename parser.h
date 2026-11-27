@@ -62,6 +62,13 @@ typedef enum {
     OP_NOT_EQUAL
 } bin_op_type_t;
 
+typedef enum {
+    LIT_INT,
+    LIT_FLOAT,
+    LIT_STRING,
+    LIT_CHAR
+} literal_type_t;
+
 static const bin_op_type_t bin_op_token_to_node[token_type_count] = {
     [TK_ADD] = OP_ADD,
     [TK_SUB] = OP_SUB,
@@ -79,6 +86,10 @@ static const bin_op_type_t bin_op_token_to_node[token_type_count] = {
 
 
 
+typedef struct string_value {
+    char* data;
+    int length;
+} string_value_t;
 
 typedef struct {
     unary_op_type unary_type;
@@ -100,10 +111,17 @@ typedef struct {
     char name[32];
 } astree_node_function_call_t;
 
-typedef struct {
-    int value;
-} astree_node_literal;
+typedef union literal_type {
+    int int_value;
+    float float_value;
+    char char_value;
+    dyn_string_t string_value;
+} literal_value_t;
 
+typedef struct {
+    literal_type_t type;
+    literal_value_t literal_value;
+} astree_node_literal_t;
 
 
 typedef struct astree_node {
@@ -118,7 +136,7 @@ typedef struct astree_node {
         astree_node_binary_op_t binary_op;
         astree_node_if_statement_t if_statement;
         astree_node_identifier_t id;
-        astree_node_literal lit;
+        astree_node_literal_t lit;
         astree_node_unary_t unary;
         astree_node_function_call_t func_call;
     } node_type_specific;
@@ -193,13 +211,32 @@ void print_node(astree_node_t* node){
     switch (node->type)
     {
     case AST_LITERAL:
-        printf("VALUE-%i", node->node_type_specific.lit.value);
+        {
+        switch (node->node_type_specific.lit.type)
+        {
+        case LIT_INT:
+            printf("LITERAL_INT->%i", node->node_type_specific.lit.literal_value.int_value);
+            break;
+        case LIT_CHAR:
+            printf("LITERAL_CHAR->%c", node->node_type_specific.lit.literal_value.char_value);
+            break;
+        case LIT_FLOAT:
+            printf("LITERAL_FLOAT->%f", node->node_type_specific.lit.literal_value.float_value);
+            break;
+        case LIT_STRING:
+            printf("LITERAL_STRING->%s", node->node_type_specific.lit.literal_value.string_value.data);
+            break;
+        default:
+            break;
+        }
+        
         break;
+        }
     case AST_IDENTIFIER:
-        printf("ID-%s", node->node_type_specific.id.name);
+        printf("ID->%s", node->node_type_specific.id.name);
         break;
     case AST_BINARY_OP:
-        printf("BIN_OP-");
+        printf("BIN_OP->");
         print_op_type(node->node_type_specific.binary_op.op);
         break;
     case AST_IF_STATEMENT:
@@ -239,7 +276,7 @@ void print_node(astree_node_t* node){
         printf("FUNCTION_DECL");
         break;
     default:
-        printf("UNKNOWN_NODE");
+        printf("UNKNOWN_NODE->%i", node->type);
         break;
     }
 }
@@ -261,7 +298,31 @@ astree_node_t* create_node(astree_node_type_t type){
 
 astree_node_t* node_from_id_token(token_t id_tk){
     astree_node_t* node = create_node(AST_IDENTIFIER);
-    strcpy(node->node_type_specific.id.name, id_tk.value.s);
+    strcpy(node->node_type_specific.id.name, id_tk.value.s.data);
+    return node;
+}
+
+
+astree_node_t* create_literal(literal_type_t lit_type, void* value){
+    astree_node_t* node = create_node(AST_LITERAL);
+    node->node_type_specific.lit.type = lit_type;
+    switch (lit_type)
+    {
+    case LIT_INT:
+        node->node_type_specific.lit.literal_value.int_value = *(int*)value;
+        break;
+    case LIT_CHAR:
+        node->node_type_specific.lit.literal_value.char_value = *(char*)value;
+        break;
+    case LIT_FLOAT:
+        node->node_type_specific.lit.literal_value.float_value = *(float*)value;
+        break;
+    case LIT_STRING:
+        node->node_type_specific.lit.literal_value.string_value = *(dyn_string_t*)value;
+        break;
+    default:
+        break;
+    }
     return node;
 }
 
@@ -357,9 +418,11 @@ astree_node_t* parse_binary_stacking_operation(token_page_t page, size_t* pos, t
 
 static const token_type expression_first[] = {
     TK_IDENTIFIER,
-    TK_VALUE,
+    TK_INT_LITERAL,
     TK_SUB,
-    TK_LOGICAL_NEGATION
+    TK_LOGICAL_NEGATION,
+    TK_CHAR_LITERAL,
+    TK_STRING_LITERAL
 }; 
 
 astree_node_t* parse_function_call_pack(token_page_t page, size_t* pos){
@@ -372,20 +435,34 @@ astree_node_t* parse_primary(token_page_t page, size_t* pos){
         token_t tk = parse_eat(page, pos, TK_IDENTIFIER);
         if (page.tokens[*pos].type == TK_BRACKET_OPEN){
             astree_node_t* node = create_node(AST_FUNCTION_CALL);
-            strcpy(node->node_type_specific.func_call.name, tk.value.s);
+            strcpy(node->node_type_specific.func_call.name, tk.value.s.data);
             node->nodes[0] = parse_function_call_pack(page, pos);
             return node;
         }
         else {
             astree_node_t* node = create_node(AST_IDENTIFIER);
-            strcpy(node->node_type_specific.id.name, tk.value.s);
+            strcpy(node->node_type_specific.id.name, tk.value.s.data);
             return node;
         }
     }
-    if (page.tokens[*pos].type == TK_VALUE){
-        astree_node_t* node = create_node(AST_LITERAL);
-        parse_eat(page, pos, TK_VALUE);
-        node->node_count = 0;
+    if (page.tokens[*pos].type == TK_INT_LITERAL){
+        astree_node_t* node = create_literal(LIT_INT, &page.tokens[*pos].value.i);
+        parse_eat(page, pos, TK_INT_LITERAL);
+        return node;
+    }
+    if (page.tokens[*pos].type == TK_CHAR_LITERAL){
+        astree_node_t* node = create_literal(LIT_CHAR, &page.tokens[*pos].value.c);
+        parse_eat(page, pos, TK_CHAR_LITERAL);
+        return node;
+    }
+    if (page.tokens[*pos].type == TK_FLOAT_LITERAL){
+        astree_node_t* node = create_literal(LIT_FLOAT, &page.tokens[*pos].value.f);
+        parse_eat(page, pos, TK_FLOAT_LITERAL);
+        return node;
+    }
+    if (page.tokens[*pos].type == TK_STRING_LITERAL){
+        astree_node_t* node = create_literal(LIT_STRING, &page.tokens[*pos].value.s);
+        parse_eat(page, pos, TK_STRING_LITERAL);
         return node;
     }
     if (page.tokens[*pos].type == TK_BRACKET_OPEN) {
@@ -468,7 +545,7 @@ astree_node_t* parse_parameter(token_page_t page, size_t* pos){
 
     node->nodes[0] = create_node(AST_TYPE_WORD);
     node->nodes[1] = create_node(AST_IDENTIFIER);
-    strcpy(node->nodes[1]->node_type_specific.id.name, id_tk.value.s);
+    strcpy(node->nodes[1]->node_type_specific.id.name, id_tk.value.s.data);
     
     return node;
 }
@@ -492,7 +569,7 @@ astree_node_t* parse_var_declaration(token_page_t page, size_t* pos){
     v->nodes[0] = create_node(AST_TYPE_WORD);
     token_t id_tk = parse_eat(page, pos, TK_IDENTIFIER);
     v->nodes[1] = create_node(AST_IDENTIFIER);
-    strcpy(v->nodes[1]->node_type_specific.id.name, id_tk.value.s);
+    strcpy(v->nodes[1]->node_type_specific.id.name, id_tk.value.s.data);
 
     parse_eat(page, pos, TK_VALUE_ASSIGN);
     v->nodes[2] = parse_expression(page, pos);
@@ -509,7 +586,7 @@ astree_node_t* parse_assign_or_call(token_page_t page, size_t* pos){
     if (page.tokens[*pos].type == TK_BRACKET_OPEN){
         astree_node_t* v = create_node(AST_FUNCTION_CALL);
         v->nodes[0] = create_node(AST_IDENTIFIER);
-        strcpy(v->nodes[0]->node_type_specific.id.name, id_tk.value.s);
+        strcpy(v->nodes[0]->node_type_specific.id.name, id_tk.value.s.data);
         v->nodes[1] = parse_function_call_pack(page, pos);
         parse_eat(page, pos, TK_STATEMENT_END);
         return v;
@@ -517,7 +594,7 @@ astree_node_t* parse_assign_or_call(token_page_t page, size_t* pos){
     else {
         astree_node_t* v = create_node(AST_VALUE_ASSIGN);
 
-        v->nodes[0] = create_node(AST_IDENTIFIER);
+        v->nodes[0] = node_from_id_token(id_tk);
 
         parse_eat(page, pos, TK_VALUE_ASSIGN);
         v->nodes[1] = parse_expression(page, pos);
@@ -552,7 +629,6 @@ astree_node_t* parse_if_statement(token_page_t page, size_t* pos){
 }
 
 astree_node_t* parse_statement(token_page_t page, size_t* pos){
-    printf("tk: ");
     print_token(page.tokens[*pos]);
     putchar('\n');
     if (page.tokens[*pos].type == TK_BLOCK_OPEN){

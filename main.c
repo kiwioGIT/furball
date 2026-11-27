@@ -92,8 +92,8 @@ int main(int argc, char** argv){
 
     
 
-    astree_node_t* s_tree = parse_program(page, &pos);
-    if (do_print_parser_out) print_out_tree(s_tree);
+    
+    if (do_print_parser_out) {astree_node_t* s_tree = parse_program(page, &pos);print_out_tree(s_tree);}
     free(text);
     fclose(file);
     return 0;
