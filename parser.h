@@ -162,7 +162,7 @@ typedef struct astree_node {
 
 void print_token(token_t tk);
 bool print_located_error_msg(text_location_t location, const char* format, ...);
-st_string_t token_to_str(token_t tk);
+//st_string_t token_to_str(token_t tk);
 
 static astree_node_t** node_new_extra_child(astree_node_t * parrent){
     if (parrent->node_count >= parrent->nodes_allocated){
@@ -248,7 +248,7 @@ token_t parse_eat(token_page_t page, size_t* pos, token_type tk_type){
         return page.tokens[*pos - 1];
     }
     else{
-        print_located_error_msg(page.tokens[*pos].text_location, "Unexpected token: %s", token_to_str(page.tokens[*pos]));
+        //print_located_error_msg(page.tokens[*pos].text_location, "Unexpected token: %s", token_to_str(page.tokens[*pos]));
         printf("parsing error:\n");
         printf("    line: %lli, position: %lli\n", page.tokens[*pos].text_location.line_num, page.tokens[*pos].text_location.in_line_pos);
         printf("    recived: ");
