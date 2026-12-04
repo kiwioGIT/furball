@@ -1,6 +1,8 @@
 #ifndef FURBALL_LEXER
 #define FURBALL_LEXER
 
+
+
 #include <stdio.h>
 #include <stdbool.h>
 #include <string.h>
@@ -76,7 +78,15 @@ typedef enum {
 } token_type;
 
 
-
+typedef enum type_word_type {
+    TWORD_ERROR,
+    TWORD_I64,
+    TWORD_I32,
+    TWORD_I16,
+    TWORD_I8,
+    TWORD_CHAR,
+    TWORD_F32
+} type_word_type_t;
 
 typedef struct dyn_string {
     char* data;
@@ -87,12 +97,21 @@ typedef union {
     long long i;
     float f;
     char c;
-    dyn_string_t s; 
+    dyn_string_t s;
+    type_word_type_t type_word;
 } token_value_type;
+
+typedef struct {
+    size_t line_num;
+    size_t in_line_pos;
+    size_t length;
+    char* origin_filepath;
+} text_location_t;
 
 typedef struct token {
     token_type type;
     token_value_type value;
+    text_location_t text_location;
 } token_t;
 
 typedef struct token_page {
@@ -107,7 +126,6 @@ typedef struct state_info {
 } state_info_t;
 
 
-
 static const char atomic_chars[] = {
     '(', ')', '{', '}', ';', ','
 };
@@ -117,6 +135,25 @@ static char operator_chars[] = {
     '+', '-', '*', '/', '!', '=', '<', '>', '|', '&'
 };
 
+
+char* absolute_path(const char *path) {
+    if (path[0] == '/') {
+        return strdup(path);
+    }
+
+    char *cwd = getcwd(NULL, 0);
+    if (!cwd) return NULL;
+
+    size_t size = strlen(cwd) + strlen(path) + 2;
+    char *result = malloc(size);
+
+    if (result) {
+        snprintf(result, size, "%s/%s", cwd, path);
+    }
+
+    free(cwd);
+    return result;
+}
 
 dyn_string_t dyn_str_from_view(char* view_start, size_t view_len){
     dyn_string_t d_str = {.data = NULL, .size = view_len};
@@ -203,6 +240,7 @@ bool svtoscmp(char* str, char* str_end, char* str2){
     else return memcmp(str, str2, l) == 0;
 }
 
+
 token_t name_to_token(char* str, char* str_end){
     if (svtoscmp(str, str_end, "if")){
         return (token_t) {.type = TK_IF_WORD};
@@ -216,11 +254,26 @@ token_t name_to_token(char* str, char* str_end){
     if (svtoscmp(str, str_end, "for")){
         return (token_t) {.type = TK_FOR_WORD};
     }
-    if (svtoscmp(str, str_end, "int")){
-        return (token_t) {.type = TK_TYPE_WORD};
-    }
     if (svtoscmp(str, str_end, "fn")){
         return (token_t) {.type = TK_FUNCTION_WORD};
+    }
+    if (svtoscmp(str, str_end, "i64")){
+        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = TWORD_I64}};
+    }
+    if (svtoscmp(str, str_end, "i32")){
+        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = TWORD_I32}};
+    }
+    if (svtoscmp(str, str_end, "i16")){
+        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = TWORD_I16}};
+    }
+    if (svtoscmp(str, str_end, "i8")){
+        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = TWORD_I8}};
+    }
+    if (svtoscmp(str, str_end, "f32")){
+        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = TWORD_F32}};
+    }
+    if (svtoscmp(str, str_end, "char")){
+        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = TWORD_CHAR}};
     }
 
     for (size_t i = 0; i < str_end - str; ++i){
@@ -295,7 +348,7 @@ void add_token_to_page(token_page_t* page, token_t tk){
 
 
 
-bool try_read_scalar_literal(char** i_str, token_page_t* page){
+bool try_read_scalar_literal(char** i_str, token_page_t* page, token_t* return_token){
     if (!is_digit(*(*i_str))){ return false;}
 
     char* str_start = *i_str;
@@ -314,7 +367,7 @@ bool try_read_scalar_literal(char** i_str, token_page_t* page){
 
         // Error
         if (str_end == str_start){
-            add_token_to_page(page, (token_t){.type = TK_ERROR});
+            *return_token = (token_t){.type = TK_ERROR};
 
             return true;
         }
@@ -322,7 +375,7 @@ bool try_read_scalar_literal(char** i_str, token_page_t* page){
         new_token.type = TK_FLOAT_LITERAL;
         new_token.value.f = value;
 
-        add_token_to_page(page, new_token);
+        *return_token = new_token;
         return true;
     }
     else {
@@ -330,7 +383,7 @@ bool try_read_scalar_literal(char** i_str, token_page_t* page){
 
         // Error
         if (str_end == str_start){
-            add_token_to_page(page, (token_t){.type = TK_ERROR});
+            *return_token = (token_t){.type = TK_ERROR};
 
             return true;
         }
@@ -338,12 +391,12 @@ bool try_read_scalar_literal(char** i_str, token_page_t* page){
         new_token.type = TK_INT_LITERAL;
         new_token.value.i = value;
 
-        add_token_to_page(page, new_token);
+        *return_token = new_token;
         return true;
         }
 }
 
-bool try_read_char_literal(char** i_str, token_page_t* page){
+bool try_read_char_literal(char** i_str, token_page_t* page, token_t* return_token){
     if (**i_str != '\''){ return false;}
 
     ++(*i_str);
@@ -355,15 +408,15 @@ bool try_read_char_literal(char** i_str, token_page_t* page){
     ++(*i_str);
 
     if (str_end - str_start == 1){
-        add_token_to_page(page, (token_t){.type = TK_CHAR_LITERAL, .value = str_start[0]});
+        *return_token = (token_t){.type = TK_CHAR_LITERAL, .value = {.c = str_start[0]}};
     }
     else {
-        add_token_to_page(page, (token_t){.type = TK_ERROR, .value = 0});
+        *return_token = (token_t){.type = TK_ERROR, .value = { .i = 0}};
     }
     return true;
 }
 
-bool try_read_string_literal(char** i_str, token_page_t* page){
+bool try_read_string_literal(char** i_str, token_page_t* page, token_t* return_token){
     if (**i_str != '"'){ return false;}
 
     ++(*i_str);
@@ -377,34 +430,34 @@ bool try_read_string_literal(char** i_str, token_page_t* page){
     token_t new_token;
     new_token.type = TK_STRING_LITERAL;
     new_token.value.s = dyn_str_from_view(str_start, str_end - str_start);
-    add_token_to_page(page, new_token);
+    *return_token = new_token;
     return true;
 }
 
-bool try_read_name(char** i_str, token_page_t* page){
+bool try_read_name(char** i_str, token_page_t* page, token_t* return_token){
     if (!is_name_start(**i_str)){ return false; }
 
     char* str_start = *i_str;
 
     while (!is_name_ender(**i_str)) { ++(*i_str); }
     
-    add_token_to_page(page, name_to_token(str_start, *i_str));
+    *return_token = name_to_token(str_start, *i_str);
     return true;
 }
 
 
-bool try_read_operator(char** i_str, token_page_t* page){
+bool try_read_operator(char** i_str, token_page_t* page, token_t* return_token){
     if (!is_operator(**i_str)){ return false;}
 
     char* str_start = *i_str;
 
     while (is_operator(**i_str)) {++(*i_str);}
 
-    add_token_to_page(page, op_to_token(str_start, *i_str));
+    *return_token = op_to_token(str_start, *i_str);
     return true;
 }
 
-bool try_read_atomic(char** i_str, token_page_t* page){
+bool try_read_atomic(char** i_str, token_page_t* page, token_t* return_token){
     if (!is_atomic(**i_str)){ return false;}
     token_t tk = {.type = TK_ERROR};
     if (**i_str == '('){
@@ -430,167 +483,75 @@ bool try_read_atomic(char** i_str, token_page_t* page){
     }
 
     ++(*i_str);
-    add_token_to_page(page, tk);
+    *return_token = tk;
 
     return true;
 }
 
-token_page_t tokenize(char* i_str){
+token_page_t tokenize(char* filepath){
+
+
+    FILE *file = fopen(filepath, "r");
+
+    if (file == NULL) {
+        perror(filepath);
+        return (token_page_t){.size = 0, .tokens = NULL};;
+    }
+
+    fseek(file, 0, SEEK_END);
+
+    long size = ftell(file);
+    rewind(file);
+    char* text = malloc(size + 1);
+
+    if (text == NULL) {
+        fclose(file);
+        return (token_page_t){.size = 0, .tokens = NULL};
+    }
+    size_t bytes_read = fread(text, 1, (size_t)size, file);
+    text[bytes_read] = '\0';
+
+    char* page_text_start = text;
 
     token_page_t page = {.tokens = (token_t*)malloc(sizeof(token_t) * 1000), .size = 0};
-
+    char* i_str = page_text_start;
+    size_t nl_count = 1;
+    char* last_nl = page_text_start - 1;
     while(*i_str){
-        while (isspace((unsigned char)(*i_str))){ ++i_str; } // Skips WhiteSpace
+        while (isspace((unsigned char)(*i_str))){// Skips WhiteSpace
+            if (*i_str == '\n'){
+                ++nl_count;
+                last_nl = i_str;
+            }
+            ++i_str; 
+        } 
 
         if (!*i_str){return page;}
-        
-        if      (try_read_atomic        (&i_str, &page));
-        else if (try_read_scalar_literal   (&i_str, &page));
-        else if (try_read_name          (&i_str, &page));
-        else if (try_read_operator      (&i_str, &page));
-        else if (try_read_char_literal  (&i_str, &page));
-        else if (try_read_string_literal(&i_str, &page));
+        char* token_text_start = i_str;
+        token_t new_token = (token_t){.type = TK_ERROR};
+        if      (try_read_atomic        (&i_str, &page, &new_token));
+        else if (try_read_scalar_literal(&i_str, &page, &new_token));
+        else if (try_read_name          (&i_str, &page, &new_token));
+        else if (try_read_operator      (&i_str, &page, &new_token));
+        else if (try_read_char_literal  (&i_str, &page, &new_token));
+        else if (try_read_string_literal(&i_str, &page, &new_token));
         else {
             printf("uknown token start: %c\n", *i_str);
             ++i_str;
         }
-
+        new_token.text_location.line_num = nl_count;
+        new_token.text_location.in_line_pos = token_text_start - last_nl - 1;
+        new_token.text_location.length = i_str - token_text_start;
+        new_token.text_location.origin_filepath = filepath;//absolute_path(filepath);
+        add_token_to_page(&page, new_token);
     }
+
+    free(text);
+    fclose(file);
 
     return page;
 }
 
-void print_token(token_t tk){
-    switch (tk.type)
-    {
-    case TK_ERROR:
-        printf("ERR_INVALID_STRING->%s, first char: %i", tk.value.s, tk.value.s.data[0]);
-        break;
-    case TK_INT_LITERAL:
-        printf("INT_LITERAL-%i", tk.value.i);
-        break;
-    case TK_STRING_LITERAL:
-        printf("STRING_LITERAL-%s", tk.value.s.data);
-        break;
-    case TK_CHAR_LITERAL:
-        printf("CHAR_LITERAL-%c", tk.value.c);
-        break;
-    case TK_IDENTIFIER:
-        printf("ID-%s", tk.value.s.data);
-        break;
-    case TK_MUL:
-        printf("MULL");
-        break;
-    case TK_ADD:
-        printf("ADD");
-        break;
-    case TK_SUB:
-        printf("SUB");
-        break;
-    case TK_DIV:
-        printf("DIV");
-        break;
-    case TK_BRACKET_OPEN:
-        printf("(");
-        break;
-    case TK_BRACKET_CLOSE:
-        printf(")");
-        break;
-    case TK_BLOCK_OPEN:
-        printf("{");
-        break;
-    case TK_BLOCK_CLOSE:
-        printf("}");
-        break;
-    case TK_STATEMENT_END:
-        printf(";");
-        break;
-    case TK_IF_WORD:
-        printf("IF_WORD");
-        break;
-    case TK_ELSE_WORD:
-        printf("ELSE_WORD");
-        break;
-    case TK_WHILE_WORD:
-        printf("WHILE_WORD");
-        break;
-    case TK_FOR_WORD:
-        printf("FOR_WORD");
-        break;
-    case TK_VAR_DECLARATION:
-        printf("VAR_DECL");
-        break;
-    case TK_VALUE_ASSIGN:
-        printf("VAL_ASSIGN");
-        break;
-    case TK_TYPE_WORD:
-        printf("TYPE_WORD");
-        break;
-    case TK_BLOCK:
-        printf("BLOCK");
-        break;
-    case TK_BRACKETS:
-        printf("BRACKETS");
-        break;
-    case TK_VALUE_NEGATION:
-        printf("VALUE_NEG");
-        break;
-    case TK_LOGICAL_NEGATION:
-        printf("LOGICAL_NEG");
-        break;
-    case TK_LOGICAL_AND:
-        printf("LOGICAL_AND");
-        break;
-    case TK_LOGICAL_OR:
-        printf("LOGICAL_OR");
-        break;
-    case TK_IF_ELSE_WORD:
-        printf("IF_ELSE");
-        break;
-    case TK_EQUALITY:
-        printf("EQUALITY");
-        break;
-    case TK_BIGGER:
-        printf("BIGGER");
-        break;
-    case TK_SMALLER:
-        printf("SMALLER");
-        break;
-    case TK_SMALLER_EQUAL:
-        printf("SMALLER_EQUAL");
-        break;
-    case TK_BIGGER_EQUAL:
-        printf("BIGGER_EQUAL");
-        break;
-    case TK_FUNCTION_WORD:
-        printf("FUNCTION");
-        break;
-    case TK_PARAMETER_PACK:
-        printf("PARAMETER_PACK");
-        break;
-    case TK_PARAMETER:
-        printf("PARAMETER");
-        break;
-    case TK_FUNCTION_CALL:
-        printf("FUNCTION_CALL");
-        break;
-    case TK_FUNCTION_CALL_PACK:
-        printf("FUNCTION_CALL_PACK");
-        break;
-    case TK_PROGRAM:
-        printf("PROGRAM");
-        break;
-    default:
-        printf("UNKNOWN_TOKEN-%i", tk.type);
-        break;
-    }
-}
 
-void print_out_token_page(token_page_t page){
-    for (int i = 0; i < page.size; ++i){
-        print_token(page.tokens[i]);
-        printf("\n");
-    }
-}
 
 #endif

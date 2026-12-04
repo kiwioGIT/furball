@@ -1,2 +1,2 @@
 gcc main.c -o frblc.exe -O3
-.\frblc.exe m.fr -lp
+.\frblc.exe m.fr -p

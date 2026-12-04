@@ -4,50 +4,29 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+
 #include "lexer.h"
 #include "parser.h"
+#include "sem_anal.h"
+#include "textout.h"
 
 
 
-void print_out_tree_impl(astree_node_t* tree, char* pref, int pref_end){
-    printf("%s", pref);
-    printf("-----> ");
-    print_node(tree);
-    putchar('\n');
-
-    char new_pref[50];
-
-    memcpy(new_pref, pref, 50);
-
-    new_pref[pref_end++] = '\t';
-    new_pref[pref_end++] = '|';
-
-    char new_pref2[50];
-
-    memcpy(new_pref2, new_pref, 50);
-    new_pref2[pref_end - 1] = ' ';
-
-    for (int i = 0; i < tree->node_count; ++i){
-        print_out_tree_impl(tree->nodes[i], i == tree->node_count - 1 ? new_pref2 : new_pref, pref_end);
-    }
-}
-
-void print_out_tree(astree_node_t* tree){
-    char c[1000] = {0};
-    print_out_tree_impl(tree, c, 0);
-}
 
 
 int main(int argc, char** argv){
+    
+    char* filepath = argv[1];
+    
     if (argc < 2) {
         fprintf(stderr, "usage: %s <file> [-l] [-p]\n", argv[0]);
         return 1;
     }
 
-    FILE *file = fopen(argv[1], "r");
+    FILE *file = fopen(filepath, "r");
 
     if (file == NULL) {
-        perror(argv[1]);
+        perror(filepath);
         return 1;
     }
 
@@ -84,7 +63,9 @@ int main(int argc, char** argv){
         }
     }
     
-    token_page_t page = tokenize(text);
+
+
+    token_page_t page = tokenize(filepath);
     if (do_print_lexer_out) print_out_token_page(page);
     printf("\n\n");
     size_t pos = 0;
@@ -92,8 +73,15 @@ int main(int argc, char** argv){
 
     
 
+    astree_node_t* s_tree = parse_program(page, &pos);
+    if (do_print_parser_out) {print_out_tree(s_tree);}
+
+
+
+    analyze(s_tree);
+
     
-    if (do_print_parser_out) {astree_node_t* s_tree = parse_program(page, &pos);print_out_tree(s_tree);}
+
     free(text);
     fclose(file);
     return 0;
