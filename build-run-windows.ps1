@@ -1,2 +1,7 @@
-gcc main.c -o frblc.exe -O3
-.\frblc.exe m.fr -p
+gcc *.c -o frblc.exe -O3
+
+if ($LASTEXITCODE -ne 0) {
+    exit 1
+}
+
+.\frblc.exe m.fr

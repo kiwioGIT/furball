@@ -9,8 +9,10 @@
 
 char* TEXT_START = NULL;
 
-#define UNDEFINED_REF_ERROR_MSG "Undefined reference to: %s"
+#define UNDEFINED_REF_ERROR_MSG "%s was not declared in this scope"
 #define REDEFINITION_ERROR_MSG "Redefinition of: %s"
+
+
 
 typedef struct map_list {
     hashmap_t map;
@@ -77,7 +79,7 @@ bool analyze_unscoped_node(astree_node_t*s, map_list_t* list){
 
             map_value_t v = list_wide_search(list, node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name);
             if (!map_is_no_value(v)){
-                print_located_error_msg(node->text_location,  REDEFINITION_ERROR_MSG, node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name);
+                print_located_error_msg(node->text_location, ERROR_HEADLINE, REDEFINITION_ERROR_MSG, node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name);
             }
             else {
                 map_insert(&list_end->map, node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name, (map_value_t){.type = node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_word.type});
@@ -87,7 +89,7 @@ bool analyze_unscoped_node(astree_node_t*s, map_list_t* list){
             map_value_t v = list_wide_search(list, node->nodes[AST_VALUE_ASSIGN_CHILD_ID]->node_type_specific.id.name);
 
             if (map_is_no_value(v)){
-                print_located_error_msg(node->text_location, UNDEFINED_REF_ERROR_MSG, node->nodes[AST_VALUE_ASSIGN_CHILD_ID]->node_type_specific.id.name);
+                print_located_error_msg(node->text_location, ERROR_HEADLINE, UNDEFINED_REF_ERROR_MSG, node->nodes[AST_VALUE_ASSIGN_CHILD_ID]->node_type_specific.id.name);
             }
 
             analyze_unscoped_node(node->nodes[AST_VALUE_ASSIGN_CHILD_EXPRESSION], list);
@@ -107,7 +109,7 @@ bool analyze_unscoped_node(astree_node_t*s, map_list_t* list){
         if (node->type == AST_IDENTIFIER){
             map_value_t v = list_wide_search(list, node->node_type_specific.id.name);
             if (map_is_no_value(v)){
-                print_located_error_msg(node->text_location, UNDEFINED_REF_ERROR_MSG, node->node_type_specific.id.name);
+                print_located_error_msg(node->text_location, ERROR_HEADLINE, UNDEFINED_REF_ERROR_MSG, node->node_type_specific.id.name);
             }
         }
         if (node->type == AST_PARAM){

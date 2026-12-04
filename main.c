@@ -17,7 +17,8 @@
 int main(int argc, char** argv){
     
     char* filepath = argv[1];
-    
+
+
     if (argc < 2) {
         fprintf(stderr, "usage: %s <file> [-l] [-p]\n", argv[0]);
         return 1;
@@ -80,7 +81,6 @@ int main(int argc, char** argv){
 
     analyze(s_tree);
 
-    
 
     free(text);
     fclose(file);
