@@ -1,8 +1,6 @@
 #ifndef FURBALL_LEXER
 #define FURBALL_LEXER
 
-
-
 #include <stdio.h>
 #include <stdbool.h>
 #include <string.h>
@@ -33,14 +31,9 @@ typedef enum {
     TK_LOGICAL_OR,
     TK_LOGICAL_AND,
 
-    TK_ARITHMETIC_EXPRESSION,
-    TK_EXPRESSION,
-
     TK_IDENTIFIER,
 
     TK_NO_TOKEN,
-
-    TK_VAR_DECLARATION,
 
     TK_BRACKET_OPEN,
     TK_BRACKET_CLOSE,
@@ -59,20 +52,15 @@ typedef enum {
 
     TK_VALUE_ASSIGN,
 
-    TK_BLOCK,
-    TK_BRACKETS,
     TK_LOGICAL_NEGATION,
-    TK_VALUE_NEGATION,
-    TK_IF_ELSE_WORD,
+    
+
     TK_COMMA,
     TK_FUNCTION_WORD,
 
-    TK_PARAMETER_PACK,
     TK_TRAIL_RETURN,
-    TK_PARAMETER,
-    TK_PROGRAM,
-    TK_FUNCTION_CALL,
-    TK_FUNCTION_CALL_PACK,
+
+    TK_RETURN_WORD,
 
     TK_END_OF_FILE,
 
@@ -81,14 +69,28 @@ typedef enum {
 
 
 typedef enum type_word_type {
-    TWORD_ERROR,
-    TWORD_I64,
-    TWORD_I32,
-    TWORD_I16,
-    TWORD_I8,
-    TWORD_CHAR,
-    TWORD_F32
+    T_ERROR,
+    T_UNKNOWN,
+
+    T_VOID,
+
+    T_CHAR,
+
+    T_I8,
+    T_I16,
+    T_I32,
+    T_I64,
+    
+    T_F32,
+    T_F64,
+
+    T_FUNCTION,
+
+    _TYPE_WORD_COUNT
 } type_word_type_t;
+
+
+
 
 typedef struct dyn_string {
     char* data;
@@ -127,6 +129,16 @@ typedef struct state_info {
     bool token_ended;
 } state_info_t;
 
+
+typedef struct hashMap hashmap_t;
+
+
+
+
+typedef struct map_list {
+    hashmap_t* map;
+    struct map_list* next;
+} map_list_t;
 
 token_page_t tokenize(char* filepath);
 

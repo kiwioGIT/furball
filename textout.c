@@ -1,5 +1,24 @@
 #include "textout.h"
 
+const char t_word_to_str[][_TYPE_WORD_COUNT] = {
+    [T_ERROR] = "ERROR_t",
+    [T_UNKNOWN] = "UNKNOWN_t",
+
+    [T_VOID] = "void",
+
+    [T_CHAR] = "char",
+
+    [T_I8] = "i8",
+    [T_I16] = "i16",
+    [T_I32] = "i32",
+    [T_I64] = "i64",
+    
+    [T_F32] = "f32",
+    [T_F64] = "f64",
+
+    [T_FUNCTION] = "fn",
+};
+
 void print_out_tree_impl(astree_node_t* tree, char* pref, int pref_end){
     printf("%s", pref);
     printf("-----> ");
@@ -153,6 +172,7 @@ void print_op_type(bin_op_type_t op){
 }
 
 
+
 void print_node(astree_node_t* node){
     if (node == NULL){
         printf("NULL");
@@ -165,7 +185,7 @@ void print_node(astree_node_t* node){
         switch (node->node_type_specific.lit.literal_type)
         {
         case LIT_INT:
-            printf("LITERAL_INT->%i", node->node_type_specific.lit.literal_value.int_value);
+            printf("LITERAL_INT->%lli", node->node_type_specific.lit.literal_value.int_value);
             break;
         case LIT_CHAR:
             printf("LITERAL_CHAR->%c", node->node_type_specific.lit.literal_value.char_value);
@@ -226,7 +246,7 @@ void print_node(astree_node_t* node){
         printf("FUNCTION_DECL");
         break;
     default:
-        printf("UNKNOWN_NODE->%i", node->type);
+        printf("UNNAMED_NODE->%i", node->type);
         break;
     }
 }
@@ -251,16 +271,16 @@ st_string_t token_to_str(token_t tk){
         sprintf(str.data, "ID-%s", tk.value.s.data);
         break;
     case TK_MUL:
-        sprintf(str.data, "MULL");
+        sprintf(str.data, "*");
         break;
     case TK_ADD:
-        sprintf(str.data, "ADD");
+        sprintf(str.data, "+");
         break;
     case TK_SUB:
-        sprintf(str.data, "SUB");
+        sprintf(str.data, "-");
         break;
     case TK_DIV:
-        sprintf(str.data, "DIV");
+        sprintf(str.data, "/");
         break;
     case TK_BRACKET_OPEN:
         sprintf(str.data, "(");
@@ -289,23 +309,11 @@ st_string_t token_to_str(token_t tk){
     case TK_FOR_WORD:
         sprintf(str.data, "FOR_WORD");
         break;
-    case TK_VAR_DECLARATION:
-        sprintf(str.data, "VAR_DECL");
-        break;
     case TK_VALUE_ASSIGN:
         sprintf(str.data, "VAL_ASSIGN");
         break;
     case TK_TYPE_WORD:
         sprintf(str.data, "TYPE_WORD");
-        break;
-    case TK_BLOCK:
-        sprintf(str.data, "BLOCK");
-        break;
-    case TK_BRACKETS:
-        sprintf(str.data, "BRACKETS");
-        break;
-    case TK_VALUE_NEGATION:
-        sprintf(str.data, "VALUE_NEG");
         break;
     case TK_LOGICAL_NEGATION:
         sprintf(str.data, "LOGICAL_NEG");
@@ -315,9 +323,6 @@ st_string_t token_to_str(token_t tk){
         break;
     case TK_LOGICAL_OR:
         sprintf(str.data, "LOGICAL_OR");
-        break;
-    case TK_IF_ELSE_WORD:
-        sprintf(str.data, "IF_ELSE");
         break;
     case TK_EQUALITY:
         sprintf(str.data, "EQUALITY");
@@ -336,21 +341,6 @@ st_string_t token_to_str(token_t tk){
         break;
     case TK_FUNCTION_WORD:
         sprintf(str.data, "FUNCTION");
-        break;
-    case TK_PARAMETER_PACK:
-        sprintf(str.data, "PARAMETER_PACK");
-        break;
-    case TK_PARAMETER:
-        sprintf(str.data, "PARAMETER");
-        break;
-    case TK_FUNCTION_CALL:
-        sprintf(str.data, "FUNCTION_CALL");
-        break;
-    case TK_FUNCTION_CALL_PACK:
-        sprintf(str.data, "FUNCTION_CALL_PACK");
-        break;
-    case TK_PROGRAM:
-        sprintf(str.data, "PROGRAM");
         break;
     case TK_END_OF_FILE:
         sprintf(str.data, "END_OF_FILE");

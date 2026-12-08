@@ -133,23 +133,26 @@ token_t name_to_token(char* str, char* str_end){
     if (svtoscmp(str, str_end, "fn")){
         return (token_t) {.type = TK_FUNCTION_WORD};
     }
+    if (svtoscmp(str, str_end, "return")){
+        return (token_t) {.type = TK_RETURN_WORD};
+    }
     if (svtoscmp(str, str_end, "i64")){
-        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = TWORD_I64}};
+        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_I64}};
     }
     if (svtoscmp(str, str_end, "i32")){
-        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = TWORD_I32}};
+        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_I32}};
     }
     if (svtoscmp(str, str_end, "i16")){
-        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = TWORD_I16}};
+        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_I16}};
     }
     if (svtoscmp(str, str_end, "i8")){
-        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = TWORD_I8}};
+        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_I8}};
     }
     if (svtoscmp(str, str_end, "f32")){
-        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = TWORD_F32}};
+        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_F32}};
     }
     if (svtoscmp(str, str_end, "char")){
-        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = TWORD_CHAR}};
+        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_CHAR}};
     }
 
     for (size_t i = 0; i < str_end - str; ++i){
@@ -221,7 +224,6 @@ token_t op_to_token(char* str, char* str_end){
 void add_token_to_page(token_page_t* page, token_t tk){
     page->tokens[page->size++] = tk;
 }
-
 
 
 bool try_read_scalar_literal(char** i_str, token_page_t* page, token_t* return_token){
@@ -437,6 +439,10 @@ token_page_t tokenize(char* filepath){
         new_token.text_location.in_line_pos = token_text_start - last_nl - 1;
         new_token.text_location.length = i_str - token_text_start;
         new_token.text_location.origin_filepath = filepath;//absolute_path(filepath);
+        
+        //if (new_token.type == TK_INT_LITERAL){
+        //   printf("%lli\n", new_token.value.i);
+        //}
         add_token_to_page(&page, new_token);
     }
 

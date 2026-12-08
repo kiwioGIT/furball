@@ -9,15 +9,14 @@
 #include "parser.h"
 #include "sem_anal.h"
 #include "textout.h"
-
+#include "ir_gen.h"
 
 
 
 
 int main(int argc, char** argv){
-    
-    char* filepath = argv[1];
 
+    char* filepath = argv[1];
 
     if (argc < 2) {
         fprintf(stderr, "usage: %s <file> [-l] [-p]\n", argv[0]);
@@ -67,22 +66,29 @@ int main(int argc, char** argv){
 
 
     token_page_t page = tokenize(filepath);
-    if (do_print_lexer_out) print_out_token_page(page);
-    printf("\n\n");
-    size_t pos = 0;
 
 
     
 
-    astree_node_t* s_tree = parse_program(page, &pos);
-    if (do_print_parser_out) {print_out_tree(s_tree);}
+    astree_node_t* s_tree = parse_page(page);
+    
 
+    bool success = analyze(s_tree);
+    
+    if (success){
+    }
+    else {
+        printf("\033[1;31m COMPILATION FAILED\033[0m\n");
+    }
 
+    if (success){
+        if (do_print_lexer_out) print_out_token_page(page);
+        if (do_print_parser_out) {print_out_tree(s_tree);}
+    }
 
-    analyze(s_tree);
-
+    gen(s_tree, "out.ll");
 
     free(text);
     fclose(file);
-    return 0;
+    return !success;
 }

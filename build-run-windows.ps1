@@ -4,4 +4,4 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-.\frblc.exe m.fr
+.\frblc.exe m.fr -pl

@@ -22,4 +22,7 @@ st_string_t token_to_str(token_t tk);
 void print_token(token_t tk);
 void print_out_token_page(token_page_t page);
 
+
+extern const char t_word_to_str[][_TYPE_WORD_COUNT];
+
 #endif

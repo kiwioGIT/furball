@@ -1,0 +1,228 @@
+#ifndef FURBALL_IR_GEN
+#define FURBALL_IR_GEN
+
+#include "parser.h"
+#include "lexer.h"
+#include "textout.h"
+
+
+
+char bin_op_to_str[][30] = {
+    [OP_ADD] = "add",
+    [OP_MUL] = "mul",
+    [OP_DIV] = "div",
+    [OP_EQUAL] = "icmp eq",
+    [OP_BIGGER] = "icmp sgt",
+    [OP_SMALLER] = "icmp slt",
+    [OP_BIGGER_EQUAL] = "icmp sge",
+    [OP_SMALLER_EQUAL] = "icmp sle",
+    
+    [OP_NOT_EQUAL] = "icmp ne"
+};
+
+static size_t r_count = 0;
+
+static bool g_gen_block = false;
+static bool queue_tab = false;
+
+void ir_out(FILE* file, const char* format, ...){
+    va_list args;
+    va_start(args, format);
+    if (queue_tab){
+        fputc('\t', file);
+        queue_tab = false;
+    }
+    vfprintf(file, format, args);
+    va_end(args);
+}
+
+void ir_out_no_indent(FILE* file, const char* format, ...){
+    va_list args;
+    va_start(args, format);
+    vfprintf(file, format, args);
+    va_end(args);
+}
+
+void ir_out_nl(FILE* file){
+    fputc('\n', file);
+    queue_tab = g_gen_block;
+}
+
+
+
+const char* type_node_to_str(astree_node_t* type_node){
+    return t_word_to_str[type_node->node_type_specific.type_word.type];
+}
+
+void ir_out_indent_start(){
+    g_gen_block = true;
+}
+void ir_out_indent_end(){
+    queue_tab = false;
+    g_gen_block = false;
+}
+
+ex_str_t get_tmp_rg(){
+    ex_str_t ret_name = ex_str_create();
+    ex_str_put(&ret_name, '%');
+    char str[100];
+    snprintf(str, sizeof(str), "tmp_%zu", r_count);
+    ex_str_add(&ret_name, str);
+    ex_str_add(&ret_name, "_val");
+    r_count++;
+    return ret_name;
+}
+
+static size_t label_count = 0;
+
+ex_str_t get_unique_label(){
+    ex_str_t ret_name = ex_str_create();
+    ex_str_put(&ret_name, '%');
+    char str[100];
+    snprintf(str, sizeof(str), "label_%zu", label_count);
+    ex_str_add(&ret_name, str);
+    label_count++;
+    return ret_name;
+}
+
+ex_str_t gen_ir(FILE* file, astree_node_t* node){
+
+    switch (node->type)
+    {
+    case AST_PROGRAM:
+    {
+        for (size_t i = 0; i < node->node_count; ++i){
+            gen_ir(file, node->nodes[i]);
+        }
+        break;
+    }
+    case AST_FUNCTION_DECL:
+    {
+        ir_out(file, "define %s @%s", type_node_to_str(node->nodes[AST_FUNCTION_DECL_CHILD_TYPE_WORD]), node->nodes[AST_FUNCTION_DECL_CHILD_ID]->node_type_specific.id.name);
+        
+        gen_ir(file, node->nodes[AST_FUNCTION_DECL_CHILD_PARAM_PACK]);
+        ir_out(file,"{\nentry:");
+
+        ir_out_indent_start();
+        ir_out_nl(file);
+
+        gen_ir(file, node->nodes[AST_FUNCTION_DECL_CHILD_BODY_STATEMENT]);
+
+        ir_out_indent_end();
+        ir_out(file, "}\n");
+        break;
+    }
+    case AST_FUNCTION_DECL_PARAM_PACK:
+    {
+        ir_out(file, "(");
+        for (size_t i = 0; i < node->node_count;++i){
+            gen_ir(file, node->nodes[i]);
+            if (i != node->node_count - 1){
+                ir_out(file, ", ");
+            }
+        }
+        ir_out(file, ")");
+        break;
+    }
+    case AST_PARAM:
+    {
+        gen_ir(file, node->nodes[AST_PARAM_CHILD_TYPE_WORD]);
+        ir_out(file, " %");
+        map_value_t mv = list_wide_search(node->map_list, node->nodes[AST_PARAM_CHILD_ID]->node_type_specific.id.name);
+        ir_out(file, "%s", mv.unique_name.data);
+        break;
+    }
+    case AST_IDENTIFIER:
+    {
+        ex_str_t ex_s = get_tmp_rg();
+        map_value_t search_res = list_wide_search(node->map_list, node->node_type_specific.id.name);
+        ir_out(file, "%s = load %s, ptr %s", ex_s.data, t_word_to_str[search_res.tuple.type], search_res.unique_name.data);
+        ir_out_nl(file);
+        return ex_s;
+        break;
+    }
+    case AST_TYPE_WORD:
+    {
+        ir_out(file, t_word_to_str[node->node_type_specific.type_word.type]);
+        break;
+    }
+    case AST_BLOCK:
+    {
+        for (size_t i = 0; i < node->node_count; ++i){
+            gen_ir(file, node->nodes[i]);
+        }
+        break;
+    }
+    case AST_VAR_DECL:
+    {
+        ex_str_t expr_reg = gen_ir(file, node->nodes[AST_VAR_DECL_CHILD_EXPRESSION]);
+
+        map_value_t mv = list_wide_search(node->map_list, node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name);
+
+        ir_out(file, "%s = alloca %s", mv.unique_name.data, t_word_to_str[node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_word.type]);
+        ir_out_nl(file);
+        ir_out(file, "store %s %s, ptr %s", t_word_to_str[node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_word.type], expr_reg.data, mv.unique_name.data);
+        ir_out_nl(file);
+
+        break;
+    }
+    case AST_LITERAL:
+    {
+        ex_str_t ex_s = ex_str_create();
+        char val[40];
+        sprintf(val, "%lli", node->node_type_specific.lit.literal_value.int_value);
+        ex_str_add(&ex_s, val);
+        return ex_s;
+    }
+    case AST_BINARY_OP:
+    {
+        ex_str_t rg = get_tmp_rg();
+        ex_str_t left = gen_ir(file, node->nodes[AST_BINARY_OP_CHILD_LEFT]);
+        ex_str_t right = gen_ir(file, node->nodes[AST_BINARY_OP_CHILD_RIGHT]);
+
+        ir_out(file, "%s = %s %s %s, %s", rg.data, bin_op_to_str[node->node_type_specific.binary_op.op], t_word_to_str[node->result_expression_type], left.data, right.data);
+        ir_out_nl(file);
+        return rg;
+    }
+    case AST_RETURN_STATEMENT:
+    {
+        ex_str_t e = gen_ir(file, node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR]);
+        ir_out(file, "ret %s %s", t_word_to_str[node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR]->result_expression_type], e.data);
+        ir_out_nl(file);
+        break;
+    }
+    case AST_IF_STATEMENT:
+    {
+        ex_str_t cond = gen_ir(file, node->nodes[AST_IF_STATEMENT_CHILD_CONDITION_EXPRESSION]);
+        ex_str_t then_label = get_unique_label();
+        ex_str_t else_label = get_unique_label();
+        ex_str_t merge_label = get_unique_label();
+        ir_out(file, "br i1 %s, label %s, label %s", cond.data, then_label.data, else_label.data);
+        ir_out_nl(file);
+        ir_out_no_indent(file, "%s:\n", then_label.data);
+        gen_ir(file, node->nodes[AST_IF_STATEMENT_CHILD_BODY_STATEMENT]);
+        ir_out_no_indent(file, "%s:\n", else_label.data);
+        gen_ir(file, node->nodes[AST_IF_STATEMENT_CHILD_ELSE_STATEMENT]);
+        ir_out_no_indent(file, "%s:\n", merge_label.data);
+    }
+    default:
+        break;
+    }
+
+    return ex_str_create();
+
+}
+
+void gen(astree_node_t* tree, char* out_filename){
+
+    FILE *file = fopen(out_filename, "w");
+
+    if (file == NULL) {
+        printf("Error opening file!\n");
+        return;
+    }
+    gen_ir(file, tree);
+    fclose(file);
+}
+
+#endif
