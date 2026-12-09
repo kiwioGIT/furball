@@ -1,15 +1,10 @@
-fn f10(i32 x) -> char{
-    
+fn f1(i32 x, i32 y) -> i32{
+    return x + y;
 }
 
-fn f3(i32 a, i32 b) -> i32 {
-    i32 x = 4 * a;
-    if (x == 10){
-        i32 c = 10;
-    }
-    else{
-        i32 c = 20;
-    }
+fn main() -> i32 {
+    i32 x = 10 * 5;
+    i32 z = 40; 
+    x = f1(x, z);
     return x;
 }
-

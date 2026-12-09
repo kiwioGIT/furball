@@ -5,7 +5,7 @@
 #include "lexer.h"
 #include "textout.h"
 
-
+#define UNEXPECTED_ERROR_HEADLINE "\033[1;31mUNEXPECTED ERROR - \033[1;34mTHIS SHOULD NOT HAPPEN AND MEANS SOMETHING IS WRONG WITH THE COMPILER\033[0m"
 
 char bin_op_to_str[][30] = {
     [OP_ADD] = "add",
@@ -24,6 +24,7 @@ static size_t r_count = 0;
 
 static bool g_gen_block = false;
 static bool queue_tab = false;
+
 
 void ir_out(FILE* file, const char* format, ...){
     va_list args;
@@ -48,7 +49,25 @@ void ir_out_nl(FILE* file){
     queue_tab = g_gen_block;
 }
 
+typedef struct gen_list{
+    struct gen_list* next;
+    void* payload;
+} gen_list_t;
 
+gen_list_t* gen_list_create(){
+    gen_list_t* list = (gen_list_t*)malloc(sizeof(gen_list_t));
+    list->next = NULL;
+    list->payload = NULL;
+    return list;
+}
+
+void gen_list_append(gen_list_t* list, void* load){
+    while (list->next != NULL){
+        list = list->next;
+    }
+    list->next = gen_list_create();
+    list->next->payload = load;
+}
 
 const char* type_node_to_str(astree_node_t* type_node){
     return t_word_to_str[type_node->node_type_specific.type_word.type];
@@ -77,13 +96,18 @@ static size_t label_count = 0;
 
 ex_str_t get_unique_label(){
     ex_str_t ret_name = ex_str_create();
-    ex_str_put(&ret_name, '%');
     char str[100];
     snprintf(str, sizeof(str), "label_%zu", label_count);
     ex_str_add(&ret_name, str);
     label_count++;
     return ret_name;
 }
+
+typedef struct {
+    ex_str_t name;
+    type_word_type_t type;
+} gen_out_val_t;
+
 
 ex_str_t gen_ir(FILE* file, astree_node_t* node){
 
@@ -102,8 +126,31 @@ ex_str_t gen_ir(FILE* file, astree_node_t* node){
         
         gen_ir(file, node->nodes[AST_FUNCTION_DECL_CHILD_PARAM_PACK]);
         ir_out(file,"{\nentry:");
-
         ir_out_indent_start();
+        ir_out_nl(file);
+        astree_node_t* pack = node->nodes[AST_FUNCTION_DECL_CHILD_PARAM_PACK];
+        
+
+        for (size_t i = 0; i < pack->node_count;++i){
+
+            map_value_t mv = list_wide_search(pack->nodes[i]->map_list, pack->nodes[i]->nodes[AST_PARAM_CHILD_ID]->node_type_specific.id.name);
+            if (map_is_no_value(mv)){
+                print_located_error_msg(pack->nodes[i]->text_location, UNEXPECTED_ERROR_HEADLINE, "NOT FOUND ID: %s", pack->nodes[i]->nodes[AST_PARAM_CHILD_ID]->node_type_specific.id.name);
+            }
+            char* type_str = t_word_to_str[pack->nodes[i]->nodes[AST_PARAM_CHILD_TYPE_WORD]->node_type_specific.type_word.type];
+            ir_out(file, "%s = alloca %s", mv.unique_name.data, type_str);
+            ir_out_nl(file);
+
+            ex_str_t arg_reg_str = ex_str_create();
+            ex_str_add(&arg_reg_str, "%arg_");
+            ex_str_add(&arg_reg_str, pack->nodes[i]->nodes[AST_PARAM_CHILD_ID]->node_type_specific.id.name);
+
+            ir_out(file, "store %s %s, ptr %s", type_str, arg_reg_str.data, mv.unique_name.data);
+            ir_out_nl(file);
+        }
+
+        
+        ir_out_nl(file);
         ir_out_nl(file);
 
         gen_ir(file, node->nodes[AST_FUNCTION_DECL_CHILD_BODY_STATEMENT]);
@@ -127,9 +174,8 @@ ex_str_t gen_ir(FILE* file, astree_node_t* node){
     case AST_PARAM:
     {
         gen_ir(file, node->nodes[AST_PARAM_CHILD_TYPE_WORD]);
-        ir_out(file, " %");
-        map_value_t mv = list_wide_search(node->map_list, node->nodes[AST_PARAM_CHILD_ID]->node_type_specific.id.name);
-        ir_out(file, "%s", mv.unique_name.data);
+        //map_value_t mv = list_wide_search(node->map_list, node->nodes[AST_PARAM_CHILD_ID]->node_type_specific.id.name);
+        ir_out(file, " %%arg_%s", node->nodes[AST_PARAM_CHILD_ID]->node_type_specific.id.name);
         break;
     }
     case AST_IDENTIFIER:
@@ -197,13 +243,62 @@ ex_str_t gen_ir(FILE* file, astree_node_t* node){
         ex_str_t then_label = get_unique_label();
         ex_str_t else_label = get_unique_label();
         ex_str_t merge_label = get_unique_label();
-        ir_out(file, "br i1 %s, label %s, label %s", cond.data, then_label.data, else_label.data);
+        ir_out(file, "br i1 %s, label %%%s, label %%%s", cond.data, then_label.data, else_label.data);
         ir_out_nl(file);
+
         ir_out_no_indent(file, "%s:\n", then_label.data);
         gen_ir(file, node->nodes[AST_IF_STATEMENT_CHILD_BODY_STATEMENT]);
+        ir_out(file, "br label %%%s", merge_label.data);
+        ir_out_nl(file);
+
         ir_out_no_indent(file, "%s:\n", else_label.data);
         gen_ir(file, node->nodes[AST_IF_STATEMENT_CHILD_ELSE_STATEMENT]);
+        ir_out(file, "br label %%%s", merge_label.data);
+        ir_out_nl(file);
+
         ir_out_no_indent(file, "%s:\n", merge_label.data);
+        break;
+    }
+    case AST_VALUE_ASSIGN:
+    {
+        ex_str_t expr_reg = gen_ir(file, node->nodes[AST_VALUE_ASSIGN_CHILD_EXPRESSION]);
+        map_value_t mv = list_wide_search(node->map_list, node->nodes[AST_VALUE_ASSIGN_CHILD_ID]->node_type_specific.id.name);
+
+        if (map_is_no_value(mv)){ print_located_error_msg(node->nodes[AST_VALUE_ASSIGN_CHILD_ID]->text_location, UNEXPECTED_ERROR_HEADLINE, "CANNOT BE FOUND"); }
+
+        ir_out(file, "store %s %s, ptr %s", t_word_to_str[mv.tuple.type], expr_reg.data, mv.unique_name.data);
+        ir_out_nl(file);
+        break;
+    }
+    case AST_FUNCTION_CALL:
+    {
+        astree_node_t* pack = node->nodes[AST_FUNCTION_CALL_CHILD_PARAM_PACK];
+        map_value_t mv = list_wide_search(node->map_list, node->nodes[AST_FUNCTION_CALL_CHILD_ID]->node_type_specific.id.name);
+
+        ex_str_t res_reg = get_tmp_rg();
+
+        gen_list_t* expr_list = gen_list_create();
+
+        for (size_t i = 0; i < pack->node_count; ++i){
+            ex_str_t* str = (ex_str_t*)malloc(sizeof(ex_str_t));
+            *str = gen_ir(file, pack->nodes[i]);
+            ir_out_nl(file);
+            gen_list_append(expr_list, str);
+        }
+
+        gen_list_t* current = expr_list->next;
+        ir_out(file, "%s = call %s @%s(", res_reg.data, t_word_to_str[mv.tuple.next->type], node->nodes[AST_FUNCTION_CALL_CHILD_ID]->node_type_specific.id.name);
+        for (size_t i = 0; i < pack->node_count; ++i){
+            ir_out_no_indent(file, "%s %s", t_word_to_str[pack->nodes[i]->result_expression_type], ((ex_str_t*)(current->payload))->data);
+            current = current->next;
+            if (i != pack->node_count - 1){
+                ir_out_no_indent(file, ", ");
+            }
+        }
+        ir_out_no_indent(file, ")");
+        ir_out_nl(file);
+        return res_reg;
+        break;
     }
     default:
         break;

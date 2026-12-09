@@ -228,6 +228,7 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         break;
     }
     case AST_LITERAL:{
+        node->result_expression_type = node->node_type_specific.lit.type_word;
         return (anal_result_t){.result_type = node->node_type_specific.lit.type_word, .success = true};
         break;
     }

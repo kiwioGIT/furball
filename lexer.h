@@ -85,6 +85,7 @@ typedef enum type_word_type {
     T_F64,
 
     T_FUNCTION,
+    T_PTR,
 
     _TYPE_WORD_COUNT
 } type_word_type_t;
