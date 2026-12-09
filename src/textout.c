@@ -6,7 +6,7 @@ const char t_word_to_str[][_TYPE_WORD_COUNT] = {
 
     [T_VOID] = "void",
 
-    [T_CHAR] = "char",
+    [T_CHAR] = "i8",
 
     [T_I8] = "i8",
     [T_I16] = "i16",
@@ -53,6 +53,7 @@ bool print_located_error_msg(text_location_t location, const char* headline, con
     FILE *file = fopen(location.origin_filepath, "r");
 
     if (file == NULL) {
+        printf("File unavaible\n");
         perror(location.origin_filepath);
         return 1;
     }
@@ -93,9 +94,9 @@ bool print_located_error_msg(text_location_t location, const char* headline, con
     }
     
     char line_num_str[30] = { 0 };
-    sprintf(line_num_str, "%lld", nl_count);
+    sprintf(line_num_str, "%zu", nl_count);
     int line_num_str_len = strlen(line_num_str);
-    printf("%s:%s:%i: %s\n", location.origin_filepath, line_num_str, location.in_line_pos, headline);
+    printf("%s:%s:%zu: %s\n", location.origin_filepath, line_num_str, location.in_line_pos, headline);
     for (int i = 0; i < line_num_str_len + 3; ++i) {putchar(' '); }
     printf("|\n ");
     printf(" %s |", line_num_str);
@@ -353,7 +354,7 @@ st_string_t token_to_str(token_t tk){
 }
 
 void print_token(token_t tk){
-    printf("%s", token_to_str(tk));
+    printf("%s", token_to_str(tk).data);
 }
 
 void print_out_token_page(token_page_t page){

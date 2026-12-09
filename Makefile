@@ -1,2 +1,6 @@
 all:
-	gcc *.c -o frblc.exe -O3
+	gcc src/*.c -o target/frblc -O3
+
+clean:
+	rm target/*
+	

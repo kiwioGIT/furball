@@ -134,6 +134,10 @@ typedef struct {
     type_word_type_t type;
 } astree_node_type_word_t;
 
+typedef struct {
+    bool is_external;
+    bool is_forward_declare;
+} astree_node_type_function_decl_t;
 
 typedef union literal_value {
     long long int int_value;
@@ -150,17 +154,20 @@ typedef struct {
 
 typedef struct map_list map_list_t;
 
+typedef union {
+    astree_node_binary_op_t binary_op;
+    astree_node_if_statement_t if_statement;
+    astree_node_identifier_t id;
+    astree_node_literal_t lit;
+    astree_node_unary_t unary;
+    astree_node_function_call_t func_call;
+    astree_node_type_word_t type_word;
+    astree_node_type_function_decl_t func_decl;
+} node_specifics_t;
+
 typedef struct astree_node {
 
-    union {
-        astree_node_binary_op_t binary_op;
-        astree_node_if_statement_t if_statement;
-        astree_node_identifier_t id;
-        astree_node_literal_t lit;
-        astree_node_unary_t unary;
-        astree_node_function_call_t func_call;
-        astree_node_type_word_t type_word;
-    } node_type_specific;
+    node_specifics_t node_type_specific;
 
     astree_node_type_t type;
 
@@ -229,7 +236,8 @@ static const token_type STATEMENT_FIRST[] = {
     TK_IF_WORD,
     TK_WHILE_WORD,
     TK_FOR_WORD,
-    TK_RETURN_WORD
+    TK_RETURN_WORD,
+    TK_EXTERNAL_WORD
 };
 
 

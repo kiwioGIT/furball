@@ -71,6 +71,9 @@ typedef struct anal_result {
 
 
 anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
+    if (node == NULL){
+        return (anal_result_t){.result_type = T_ERROR, .success = true};
+    }
     node->map_list = list;
     switch (node->type)
     {
@@ -314,6 +317,11 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
 
         return res;
         break;
+    }
+    case AST_ERROR:
+    {
+        anal_result_t res = (anal_result_t){.result_type = T_ERROR, .success = true};
+        return res;
     }
     default:
         //printf("Unhandled AST case: %i\n", node->type);

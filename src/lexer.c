@@ -154,6 +154,12 @@ token_t name_to_token(char* str, char* str_end){
     if (svtoscmp(str, str_end, "char")){
         return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_CHAR}};
     }
+    if (svtoscmp(str, str_end, "void")){
+        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_VOID}};
+    }
+    if (svtoscmp(str, str_end, "external")){
+        return (token_t) {.type = TK_EXTERNAL_WORD, .value = { .type_word = T_CHAR}};
+    }
 
     for (size_t i = 0; i < str_end - str; ++i){
         if (!is_name_char(str[i])){
@@ -289,7 +295,12 @@ bool try_read_char_literal(char** i_str, token_page_t* page, token_t* return_tok
         *return_token = (token_t){.type = TK_CHAR_LITERAL, .value = {.c = str_start[0]}};
     }
     else {
-        *return_token = (token_t){.type = TK_ERROR, .value = { .i = 0}};
+        if (str_start[0] == '\\' && str_start[1] == 'n'){
+            *return_token = (token_t){.type = TK_CHAR_LITERAL, .value = {.c = '\n'}};
+        }
+        else{
+            *return_token = (token_t){.type = TK_ERROR, .value = { .i = 0}};
+        }
     }
     return true;
 }
@@ -412,7 +423,7 @@ token_page_t tokenize(char* filepath){
             ++i_str; 
         } 
 
-        if (!*i_str){return page;}
+        if (!*i_str){break;}
         char* token_text_start = i_str;
         token_t new_token = (token_t){.type = TK_ERROR};
         if      (try_read_atomic        (&i_str, &page, &new_token));

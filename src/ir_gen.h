@@ -108,6 +108,52 @@ typedef struct {
     type_word_type_t type;
 } gen_out_val_t;
 
+ex_str_t gen_ir(FILE* file, astree_node_t* node);
+
+void gen_func_decl(FILE* file, astree_node_t* node){
+    ir_out(file, "define %s @%s", type_node_to_str(node->nodes[AST_FUNCTION_DECL_CHILD_TYPE_WORD]), node->nodes[AST_FUNCTION_DECL_CHILD_ID]->node_type_specific.id.name);
+        
+    gen_ir(file, node->nodes[AST_FUNCTION_DECL_CHILD_PARAM_PACK]);
+    ir_out(file,"{\nentry:");
+    ir_out_indent_start();
+    ir_out_nl(file);
+    astree_node_t* pack = node->nodes[AST_FUNCTION_DECL_CHILD_PARAM_PACK];
+    
+
+    for (size_t i = 0; i < pack->node_count;++i){
+
+        map_value_t mv = list_wide_search(pack->nodes[i]->map_list, pack->nodes[i]->nodes[AST_PARAM_CHILD_ID]->node_type_specific.id.name);
+        if (map_is_no_value(mv)){
+            print_located_error_msg(pack->nodes[i]->text_location, UNEXPECTED_ERROR_HEADLINE, "NOT FOUND ID: %s", pack->nodes[i]->nodes[AST_PARAM_CHILD_ID]->node_type_specific.id.name);
+        }
+        const char* type_str = t_word_to_str[pack->nodes[i]->nodes[AST_PARAM_CHILD_TYPE_WORD]->node_type_specific.type_word.type];
+        ir_out(file, "%s = alloca %s", mv.unique_name.data, type_str);
+        ir_out_nl(file);
+
+        ex_str_t arg_reg_str = ex_str_create();
+        ex_str_add(&arg_reg_str, "%arg_");
+        ex_str_add(&arg_reg_str, pack->nodes[i]->nodes[AST_PARAM_CHILD_ID]->node_type_specific.id.name);
+
+        ir_out(file, "store %s %s, ptr %s", type_str, arg_reg_str.data, mv.unique_name.data);
+        ir_out_nl(file);
+    }
+
+    
+    ir_out_nl(file);
+    ir_out_nl(file);
+
+    gen_ir(file, node->nodes[AST_FUNCTION_DECL_CHILD_BODY_STATEMENT]);
+
+    ir_out_indent_end();
+    ir_out(file, "}\n");
+}
+
+void gen_func_decl_external(FILE* file, astree_node_t* node){
+    ir_out(file, "declare %s @%s", type_node_to_str(node->nodes[AST_FUNCTION_DECL_CHILD_TYPE_WORD]), node->nodes[AST_FUNCTION_DECL_CHILD_ID]->node_type_specific.id.name);
+    gen_ir(file, node->nodes[AST_FUNCTION_DECL_CHILD_PARAM_PACK]);
+    ir_out_nl(file);
+    ir_out_nl(file);
+}
 
 ex_str_t gen_ir(FILE* file, astree_node_t* node){
 
@@ -121,42 +167,13 @@ ex_str_t gen_ir(FILE* file, astree_node_t* node){
         break;
     }
     case AST_FUNCTION_DECL:
-    {
-        ir_out(file, "define %s @%s", type_node_to_str(node->nodes[AST_FUNCTION_DECL_CHILD_TYPE_WORD]), node->nodes[AST_FUNCTION_DECL_CHILD_ID]->node_type_specific.id.name);
-        
-        gen_ir(file, node->nodes[AST_FUNCTION_DECL_CHILD_PARAM_PACK]);
-        ir_out(file,"{\nentry:");
-        ir_out_indent_start();
-        ir_out_nl(file);
-        astree_node_t* pack = node->nodes[AST_FUNCTION_DECL_CHILD_PARAM_PACK];
-        
-
-        for (size_t i = 0; i < pack->node_count;++i){
-
-            map_value_t mv = list_wide_search(pack->nodes[i]->map_list, pack->nodes[i]->nodes[AST_PARAM_CHILD_ID]->node_type_specific.id.name);
-            if (map_is_no_value(mv)){
-                print_located_error_msg(pack->nodes[i]->text_location, UNEXPECTED_ERROR_HEADLINE, "NOT FOUND ID: %s", pack->nodes[i]->nodes[AST_PARAM_CHILD_ID]->node_type_specific.id.name);
-            }
-            char* type_str = t_word_to_str[pack->nodes[i]->nodes[AST_PARAM_CHILD_TYPE_WORD]->node_type_specific.type_word.type];
-            ir_out(file, "%s = alloca %s", mv.unique_name.data, type_str);
-            ir_out_nl(file);
-
-            ex_str_t arg_reg_str = ex_str_create();
-            ex_str_add(&arg_reg_str, "%arg_");
-            ex_str_add(&arg_reg_str, pack->nodes[i]->nodes[AST_PARAM_CHILD_ID]->node_type_specific.id.name);
-
-            ir_out(file, "store %s %s, ptr %s", type_str, arg_reg_str.data, mv.unique_name.data);
-            ir_out_nl(file);
+    {   
+        if (node->node_type_specific.func_decl.is_external){
+            gen_func_decl_external(file, node);
         }
-
-        
-        ir_out_nl(file);
-        ir_out_nl(file);
-
-        gen_ir(file, node->nodes[AST_FUNCTION_DECL_CHILD_BODY_STATEMENT]);
-
-        ir_out_indent_end();
-        ir_out(file, "}\n");
+        else{
+            gen_func_decl(file, node);
+        }
         break;
     }
     case AST_FUNCTION_DECL_PARAM_PACK:

@@ -23,6 +23,29 @@ int main(int argc, char** argv){
         return 1;
     }
 
+    char* out_file = "out.exe";
+
+    bool do_print_lexer_out = false;
+    bool do_print_parser_out = false;
+    optind = 2;
+    int opt;
+    while ((opt = getopt(argc, argv, "lpo:")) != -1) {
+        switch (opt) {
+        case 'l':
+            do_print_lexer_out = true;
+            break;
+        case 'p':
+            do_print_parser_out = true;
+            break;
+        case 'o':
+            out_file = optarg;
+            break;
+        default:
+            break;
+        }
+    }
+
+
     FILE *file = fopen(filepath, "r");
 
     if (file == NULL) {
@@ -45,33 +68,20 @@ int main(int argc, char** argv){
     
     //printf("%s\n\n", text);
 
-    bool do_print_lexer_out = false;
-    bool do_print_parser_out = false;
+
     
-    optind = 2;
-    int opt;
-    while ((opt = getopt(argc, argv, "lp")) != -1) {
-        switch (opt) {
-        case 'l':
-            do_print_lexer_out = true;
-            break;
-        case 'p':
-            do_print_parser_out = true;
-            break;
-        default:
-            break;
-        }
-    }
+
+
     
 
 
     token_page_t page = tokenize(filepath);
-
-
+    if (do_print_lexer_out) print_out_token_page(page);
+    
     
 
     astree_node_t* s_tree = parse_page(page);
-    
+    if (do_print_parser_out) {print_out_tree(s_tree);}
 
     bool success = analyze(s_tree);
     
@@ -80,13 +90,24 @@ int main(int argc, char** argv){
     else {
         printf("\033[1;31m COMPILATION FAILED\033[0m\n");
     }
+    
+    
 
     if (success){
-        if (do_print_lexer_out) print_out_token_page(page);
-        if (do_print_parser_out) {print_out_tree(s_tree);}
+
+        char g_str[100] = {0};
+        sprintf(g_str, "%s.ll", out_file);
+        gen(s_tree, g_str);
+
+        char s_str[100] = {0};
+        sprintf(s_str, "clang -Wno-override-module %s -o %s -O2 ", g_str, out_file);
+
+        int r = system(s_str);
     }
 
-    gen(s_tree, "out.ll");
+    
+
+
 
     free(text);
     fclose(file);

@@ -23,13 +23,13 @@ astree_node_t* create_node(astree_node_type_t type, text_location_t location){
     node->text_location = location;
     node->nodes = NULL;
     node->map_list = NULL;
+    memset(&node->node_type_specific, 0, sizeof(node_specifics_t));
     if (node->node_count > 0){
         node->nodes = (astree_node_t**)malloc(sizeof(astree_node_t*) * node->node_count);
     }
     node->nodes_allocated = node->node_count;
 
     node->result_expression_type = T_ERROR;
-        
     node->type = type;
     return node;
 }
@@ -354,7 +354,9 @@ astree_node_t* parse_assign(token_page_t page, size_t* pos){
 
 astree_node_t* parse_assign_or_call(token_page_t page, size_t* pos){
     if (page.tokens[*pos + 1].type == TK_BRACKET_OPEN){
-        return parse_call(page, pos);
+        astree_node_t* call = parse_call(page, pos);
+        parse_eat(page, pos, TK_STATEMENT_END);
+        return call;
     }
     else if (page.tokens[*pos + 1].type == TK_VALUE_ASSIGN){
         return parse_assign(page, pos);
@@ -441,6 +443,7 @@ astree_node_t* parse_statement(token_page_t page, size_t* pos){
     else if (page.tokens[*pos].type == TK_RETURN_WORD){
         return parse_return_statement(page, pos);
     }
+    
 
     return NULL;
 }
@@ -464,7 +467,13 @@ astree_node_t* parse_function(token_page_t page, size_t* pos){
     node->nodes[AST_FUNCTION_DECL_CHILD_TYPE_WORD] = create_node(AST_TYPE_WORD, type_tk.text_location);
     node->nodes[AST_FUNCTION_DECL_CHILD_TYPE_WORD]->node_type_specific.type_word.type = type_tk.value.type_word;
 
-    node->nodes[AST_FUNCTION_DECL_CHILD_BODY_STATEMENT] = parse_statement(page, pos);
+    if (page.tokens[*pos].type == TK_STATEMENT_END){
+        parse_eat(page, pos, TK_STATEMENT_END);
+        node->nodes[AST_FUNCTION_DECL_CHILD_BODY_STATEMENT] = create_node(AST_ERROR, type_tk.text_location);
+    }
+    else{
+        node->nodes[AST_FUNCTION_DECL_CHILD_BODY_STATEMENT] = parse_statement(page, pos);
+    }
 
     node->node_count = 4;
 
@@ -472,24 +481,35 @@ astree_node_t* parse_function(token_page_t page, size_t* pos){
 }
 
 astree_node_t* parse_top_level(token_page_t page, size_t* pos){
-    if (page.tokens[*pos].type == TK_TYPE_WORD){
-        return parse_var_declaration(page, pos);
-    }
-    if (page.tokens[*pos].type == TK_FUNCTION_WORD){
-        return parse_function(page, pos);
+    astree_node_t* node = NULL;
+    bool mark_external = false;
+    if (page.tokens[*pos].type == TK_EXTERNAL_WORD){
+        parse_eat(page, pos, TK_EXTERNAL_WORD);
+        mark_external = true;
     }
 
+    if (page.tokens[*pos].type == TK_TYPE_WORD){
+        node = parse_var_declaration(page, pos);
+    }
+    else if (page.tokens[*pos].type == TK_FUNCTION_WORD){
+        
+        node =  parse_function(page, pos);
+        node->node_type_specific.func_decl.is_external = mark_external;
+        //node->node_type_specific.func_decl.is_external = mark_external;
+    }
+    
     //print_located_error_msg(page.tokens[*pos].text_location, "Expected Variable or Function declaration, instead got: %s", token_to_str(page.tokens[*pos]));
-    return NULL;
+    return node;
 }
 
 
 astree_node_t* parse_program(token_page_t page, size_t* pos){
     return parse_pack_like(page, pos, TK_NO_TOKEN, TK_END_OF_FILE, TK_NO_TOKEN, AST_PROGRAM,
-                            parse_top_level, (token_type[]){TK_FUNCTION_WORD, TK_TYPE_WORD}, 2);
+                            parse_top_level, (token_type[]){TK_FUNCTION_WORD, TK_TYPE_WORD, TK_EXTERNAL_WORD}, 3);
 }
 
 void calculate_parrents(astree_node_t* node){
+    if (node == NULL){return;}
     for (size_t i = 0; i < node->node_count; ++i){
         node->nodes[i]->parrent = node;
         calculate_parrents(node->nodes[i]);

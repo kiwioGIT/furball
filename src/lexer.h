@@ -50,6 +50,8 @@ typedef enum {
 
     TK_TYPE_WORD,
 
+    TK_EXTERNAL_WORD,
+
     TK_VALUE_ASSIGN,
 
     TK_LOGICAL_NEGATION,
