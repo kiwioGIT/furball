@@ -8,8 +8,15 @@ ex_str_t ex_str_create(void){
     return s;
 }
 
-void ex_str_destroy(ex_str_t* s){
+void ex_str_p_free(ex_str_t* s){
     free(s->data);
+    free(s);
+}
+
+void ex_str_d_free(ex_str_t e_s){
+    if (e_s.data != NULL){
+        free(e_s.data);
+    }
 }
 
 void ex_str_put(ex_str_t* str, char c){

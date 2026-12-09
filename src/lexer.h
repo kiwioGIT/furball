@@ -100,6 +100,8 @@ typedef struct dyn_string {
     int size;
 } dyn_string_t;
 
+
+
 typedef union {
     long long i;
     float f;
@@ -136,12 +138,25 @@ typedef struct state_info {
 typedef struct hashMap hashmap_t;
 
 
-
-
 typedef struct map_list {
     hashmap_t* map;
     struct map_list* next;
 } map_list_t;
+
+
+typedef struct gen_list{
+    struct gen_list* next;
+    void* payload;
+} gen_list_t;
+
+
+dyn_string_t dyn_str_duplicate(dyn_string_t d_s);
+void dyn_str_d_free(dyn_string_t d_s);
+void gen_list_free(gen_list_t* list);
+
+void gen_list_free_payloads(gen_list_t* list);
+gen_list_t* gen_list_create();
+void gen_list_append(gen_list_t* list, void* load);
 
 token_page_t tokenize(char* filepath);
 

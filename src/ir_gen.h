@@ -49,26 +49,6 @@ void ir_out_nl(FILE* file){
     queue_tab = g_gen_block;
 }
 
-typedef struct gen_list{
-    struct gen_list* next;
-    void* payload;
-} gen_list_t;
-
-gen_list_t* gen_list_create(){
-    gen_list_t* list = (gen_list_t*)malloc(sizeof(gen_list_t));
-    list->next = NULL;
-    list->payload = NULL;
-    return list;
-}
-
-void gen_list_append(gen_list_t* list, void* load){
-    while (list->next != NULL){
-        list = list->next;
-    }
-    list->next = gen_list_create();
-    list->next->payload = load;
-}
-
 const char* type_node_to_str(astree_node_t* type_node){
     return t_word_to_str[type_node->node_type_specific.type_word.type];
 }
@@ -155,6 +135,11 @@ void gen_func_decl_external(FILE* file, astree_node_t* node){
     ir_out_nl(file);
 }
 
+void gen_ir_voided(FILE* file, astree_node_t* node){
+    ex_str_t s = gen_ir(file, node);
+    ex_str_d_free(s);
+}
+
 ex_str_t gen_ir(FILE* file, astree_node_t* node){
 
     switch (node->type)
@@ -162,7 +147,7 @@ ex_str_t gen_ir(FILE* file, astree_node_t* node){
     case AST_PROGRAM:
     {
         for (size_t i = 0; i < node->node_count; ++i){
-            gen_ir(file, node->nodes[i]);
+            gen_ir_voided(file, node->nodes[i]);
         }
         break;
     }
@@ -212,7 +197,9 @@ ex_str_t gen_ir(FILE* file, astree_node_t* node){
     case AST_BLOCK:
     {
         for (size_t i = 0; i < node->node_count; ++i){
-            gen_ir(file, node->nodes[i]);
+            ex_str_d_free(
+                gen_ir(file, node->nodes[i])
+            );
         }
         break;
     }
@@ -227,12 +214,13 @@ ex_str_t gen_ir(FILE* file, astree_node_t* node){
         ir_out(file, "store %s %s, ptr %s", t_word_to_str[node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_word.type], expr_reg.data, mv.unique_name.data);
         ir_out_nl(file);
 
+        ex_str_d_free(expr_reg);
         break;
     }
     case AST_LITERAL:
     {
         ex_str_t ex_s = ex_str_create();
-        char val[40];
+        char val[50];
         sprintf(val, "%lli", node->node_type_specific.lit.literal_value.int_value);
         ex_str_add(&ex_s, val);
         return ex_s;
@@ -245,6 +233,10 @@ ex_str_t gen_ir(FILE* file, astree_node_t* node){
 
         ir_out(file, "%s = %s %s %s, %s", rg.data, bin_op_to_str[node->node_type_specific.binary_op.op], t_word_to_str[node->result_expression_type], left.data, right.data);
         ir_out_nl(file);
+        
+        ex_str_d_free(left);
+        ex_str_d_free(right);
+
         return rg;
     }
     case AST_RETURN_STATEMENT:
@@ -252,28 +244,38 @@ ex_str_t gen_ir(FILE* file, astree_node_t* node){
         ex_str_t e = gen_ir(file, node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR]);
         ir_out(file, "ret %s %s", t_word_to_str[node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR]->result_expression_type], e.data);
         ir_out_nl(file);
+
+        ex_str_d_free(e);
         break;
     }
     case AST_IF_STATEMENT:
     {
         ex_str_t cond = gen_ir(file, node->nodes[AST_IF_STATEMENT_CHILD_CONDITION_EXPRESSION]);
+
         ex_str_t then_label = get_unique_label();
         ex_str_t else_label = get_unique_label();
         ex_str_t merge_label = get_unique_label();
+
         ir_out(file, "br i1 %s, label %%%s, label %%%s", cond.data, then_label.data, else_label.data);
         ir_out_nl(file);
 
         ir_out_no_indent(file, "%s:\n", then_label.data);
-        gen_ir(file, node->nodes[AST_IF_STATEMENT_CHILD_BODY_STATEMENT]);
+        gen_ir_voided(file, node->nodes[AST_IF_STATEMENT_CHILD_BODY_STATEMENT]);
         ir_out(file, "br label %%%s", merge_label.data);
         ir_out_nl(file);
 
         ir_out_no_indent(file, "%s:\n", else_label.data);
-        gen_ir(file, node->nodes[AST_IF_STATEMENT_CHILD_ELSE_STATEMENT]);
+        gen_ir_voided(file, node->nodes[AST_IF_STATEMENT_CHILD_ELSE_STATEMENT]);
         ir_out(file, "br label %%%s", merge_label.data);
         ir_out_nl(file);
 
         ir_out_no_indent(file, "%s:\n", merge_label.data);
+
+        ex_str_d_free(cond);
+        ex_str_d_free(then_label);
+        ex_str_d_free(else_label);
+        ex_str_d_free(merge_label);
+
         break;
     }
     case AST_VALUE_ASSIGN:
@@ -285,6 +287,8 @@ ex_str_t gen_ir(FILE* file, astree_node_t* node){
 
         ir_out(file, "store %s %s, ptr %s", t_word_to_str[mv.tuple.type], expr_reg.data, mv.unique_name.data);
         ir_out_nl(file);
+
+        ex_str_d_free(expr_reg);
         break;
     }
     case AST_FUNCTION_CALL:
@@ -312,16 +316,31 @@ ex_str_t gen_ir(FILE* file, astree_node_t* node){
                 ir_out_no_indent(file, ", ");
             }
         }
+        
+
         ir_out_no_indent(file, ")");
         ir_out_nl(file);
+
+        current = expr_list->next;
+        while (current != NULL){
+            ex_str_p_free(current->payload);
+            current = current->next;
+        }
+
+        gen_list_free(expr_list);
+
         return res_reg;
         break;
+    }
+    case AST_UNARY_OP:
+    {
+        return gen_ir(file, node->nodes[0]);
     }
     default:
         break;
     }
 
-    return ex_str_create();
+    return (ex_str_t){.data = NULL, .allocated_size = 0, .length = 0};
 
 }
 

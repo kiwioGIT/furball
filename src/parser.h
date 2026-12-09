@@ -187,9 +187,6 @@ typedef struct astree_node {
 } astree_node_t;
 
 
-astree_node_t* parse_page(token_page_t page);
-
-
 #define AST_BINARY_OP_CHILD_LEFT 0
 #define AST_BINARY_OP_CHILD_RIGHT 1
 
@@ -219,6 +216,11 @@ astree_node_t* parse_page(token_page_t page);
 #define AST_FUNCTION_CALL_CHILD_PARAM_PACK 1
 
 #define AST_RETURN_STATEMENT_CHILD_EXPR 0
+
+
+astree_node_t* parse_page(token_page_t page);
+void free_astree(astree_node_t* node);
+
 
 static const token_type EXPRESSION_FIRST[] = {
     TK_IDENTIFIER,

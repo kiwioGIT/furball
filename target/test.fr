@@ -1,21 +1,22 @@
 
+
 external fn putchar(char x) -> char;
 
+fn f1(i32 x, i32 y) -> i32 {
+    return x + y;
+}
+
 fn main() -> i32 {
-    putchar('H');
-    putchar('E');
-    putchar('L');
-    putchar('L');
-    putchar('O');
-    putchar(' ');
-    putchar('W');
-    putchar('O');
-    putchar('R');
-    putchar('L');
-    putchar('D');
-    putchar('!');
-    putchar('\n');
-    i32 x = 10 * 5;
+    i32 x = 10 * (20 + 10 + 1);
+    char c = 'z';
+    if (x == 300){
+        putchar('#');
+        putchar('\n');
+    }
+    else {
+        putchar('$');
+        putchar('\n');
+    }
     return x;
 }
 

@@ -16,6 +16,7 @@ typedef struct ex_str {
 } ex_str_t;
 
 
+
 typedef struct type_tuple {
     type_word_type_t type;
     struct type_tuple* next;
@@ -40,9 +41,10 @@ typedef struct hashMap {
 
 
 ex_str_t ex_str_create(void);
-void ex_str_destroy(ex_str_t* s);
+void ex_str_p_free(ex_str_t* s);
 void ex_str_put(ex_str_t* str, char c);
 void ex_str_add(ex_str_t* ex_str, char* str);
+void ex_str_d_free(ex_str_t e_s);
 
 
 bool map_is_no_value(map_value_t mv);

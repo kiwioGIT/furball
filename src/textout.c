@@ -90,6 +90,8 @@ bool print_located_error_msg(text_location_t location, const char* headline, con
     }
     if (!*i_str){
         perror("\033[1;31mERROR\033[0m - text location non-existant\n");
+        free(text);
+        fclose(file);
         return false;
     }
     

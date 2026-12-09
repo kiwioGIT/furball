@@ -34,6 +34,19 @@ astree_node_t* create_node(astree_node_type_t type, text_location_t location){
     return node;
 }
 
+void free_astree(astree_node_t* node){
+    if (node == NULL){return;}
+    for (size_t i = 0; i < node->node_count; ++i){
+        free_astree(node->nodes[i]);
+    }
+
+    if (node->type == AST_LITERAL && node->node_type_specific.lit.literal_type == LIT_STRING){
+        dyn_str_d_free(node->node_type_specific.lit.literal_value.string_value);
+    }
+    free(node->nodes);
+    free(node);
+}
+
 astree_node_t* node_from_id_token(token_t id_tk){
     astree_node_t* node = create_node(AST_IDENTIFIER, id_tk.text_location);
     strcpy(node->node_type_specific.id.name, id_tk.value.s.data);
@@ -59,7 +72,7 @@ astree_node_t* create_literal(literal_type_t lit_type, void* value, text_locatio
         node->node_type_specific.lit.type_word = T_F32;
         break;
     case LIT_STRING:
-        node->node_type_specific.lit.literal_value.string_value = *(dyn_string_t*)value;
+        node->node_type_specific.lit.literal_value.string_value = dyn_str_duplicate(*(dyn_string_t*)value);
         node->node_type_specific.lit.type_word = T_CHAR;
         break;
     default:
@@ -385,9 +398,10 @@ astree_node_t* parse_if_statement(token_page_t page, size_t* pos){
     if_node->nodes[AST_IF_STATEMENT_CHILD_BODY_STATEMENT] = parse_statement(page, pos);
     if_node->node_type_specific.if_statement.has_else = false;
 
-    if_node->nodes[AST_IF_STATEMENT_CHILD_ELSE_STATEMENT] = create_node(AST_BLOCK, if_tk.text_location);
+    if_node->nodes[AST_IF_STATEMENT_CHILD_ELSE_STATEMENT] = create_node(AST_ERROR, if_tk.text_location);
 
     if (page.tokens[*pos].type == TK_ELSE_WORD){
+        free_astree(if_node->nodes[AST_IF_STATEMENT_CHILD_ELSE_STATEMENT]);
         parse_eat(page, pos, TK_ELSE_WORD);
         if_node->node_type_specific.if_statement.has_else = true;
         if_node->nodes[AST_IF_STATEMENT_CHILD_ELSE_STATEMENT] = parse_statement(page,pos);

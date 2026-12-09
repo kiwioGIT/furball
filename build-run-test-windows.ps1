@@ -4,6 +4,6 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-./target/frblc.exe test.fr -pl -o target/out.exe
+./target/frblc.exe test.fr -o target/out.exe
 ./target/out.exe
 Write-Host exitcode = $LASTEXITCODE -NoNewLine

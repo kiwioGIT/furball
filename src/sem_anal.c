@@ -2,6 +2,8 @@
 
 int gLastUID = 0;
 
+static TRASH* anal_trash = NULL;
+
 ex_str_t get_unique_name(char* prefix){
     ex_str_t str = ex_str_create();
     char tmp[200];
@@ -11,9 +13,10 @@ ex_str_t get_unique_name(char* prefix){
 }
 
 map_list_t* map_list_create(){
-    map_list_t* new_node = (map_list_t*)malloc(sizeof(map_list_t));
-    new_node->map = (hashmap_t*)malloc(sizeof(hashmap_t));
+    map_list_t* new_node = (map_list_t*)trashalloc(anal_trash, sizeof(map_list_t));
+    new_node->map = (hashmap_t*)trashalloc(anal_trash, sizeof(hashmap_t));
     initializeHashMap(new_node->map);
+    trash_q(anal_trash, new_node->map->arr);
 
     new_node->next = NULL;
     return new_node;
@@ -32,16 +35,6 @@ map_list_t* map_list_preapend_new(map_list_t* ml){
     map_list_t* new_node = map_list_create();
     new_node->next = ml;
     return new_node;
-}
-
-void map_list_delete_end(map_list_t* ml){
-    map_list_t* prev = NULL;
-    while (ml->next != NULL){
-        prev = ml;
-        ml = ml->next;
-    }
-    prev->next = NULL;
-    free(ml);
 }
 
 map_value_t list_wide_search(map_list_t* ml, char* key){
@@ -99,8 +92,6 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         break;
     }
     case AST_VAR_DECL:{
-        analyze_node(node->nodes[AST_VAR_DECL_CHILD_EXPRESSION], list);
-
         anal_result_t res = (anal_result_t){.result_type = T_ERROR, .success = false};
         anal_result_t expr = analyze_node(node->nodes[AST_VAR_DECL_CHILD_EXPRESSION], list);
         map_value_t map_val = list_wide_search(list, node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name);
@@ -111,7 +102,7 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         }
         else if (node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_word.type != expr.result_type) {
             res.success = false;
-            print_located_error_msg(node->text_location, ERROR_HEADLINE, "Trying to assign a value of type: %s to a variable of type: %s", t_word_to_str[expr.result_type], t_word_to_str[map_val.tuple.type]);
+            print_located_error_msg(node->text_location, ERROR_HEADLINE, "Trying to assign a value of type: %s to a variable of type: %s", t_word_to_str[expr.result_type], t_word_to_str[node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_word.type]);
         }
         else {
             res.success = true;
@@ -221,6 +212,7 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
     case AST_BLOCK:
     case AST_PROGRAM:{
         anal_result_t res = (anal_result_t){.result_type = T_ERROR, .success = true};
+        if (node->node_count == 0) {return res;}
         map_list_t* new_list = map_list_preapend_new(list);
         for (int i = 0; i < node->node_count; ++i){
             anal_result_t r = analyze_node(node->nodes[i], new_list);
@@ -332,8 +324,8 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
     return (anal_result_t){.result_type = T_ERROR, .success = false};
 }
 
-
-bool analyze(astree_node_t* s){
+bool analyze(astree_node_t* s, TRASH* t){
+    anal_trash = t;
     map_list_t* ml = map_list_create();
     anal_result_t res = analyze_node(s, ml);
     return res.success == true;

@@ -12,6 +12,36 @@ static char operator_chars[] = {
 };
 
 
+
+void gen_list_free(gen_list_t* list){
+    if (list == NULL){return;}
+    gen_list_t* next = list->next;
+    free(list);
+    gen_list_free(next);
+}
+
+void gen_list_free_payloads(gen_list_t* list){
+    while (list != NULL){
+        free(list->payload);
+        list = list->next;
+    }
+}
+
+gen_list_t* gen_list_create(){
+    gen_list_t* list = (gen_list_t*)malloc(sizeof(gen_list_t));
+    list->next = NULL;
+    list->payload = NULL;
+    return list;
+}
+
+void gen_list_append(gen_list_t* list, void* load){
+    while (list->next != NULL){
+        list = list->next;
+    }
+    list->next = gen_list_create();
+    list->next->payload = load;
+}
+
 char* absolute_path(const char *path) {
     if (path[0] == '/') {
         return strdup(path);
@@ -38,6 +68,19 @@ dyn_string_t dyn_str_from_view(char* view_start, size_t view_len){
     d_str.data[view_len] = 0;
     
     return d_str;
+}
+
+dyn_string_t dyn_str_duplicate(dyn_string_t d_s){
+    dyn_string_t out = {0};
+    out.data = (char*)malloc(d_s.size + 1);
+    out.size = d_s.size;
+    strcpy(out.data, d_s.data);
+    out.data[d_s.size] = 0;
+    return out;
+}
+
+void dyn_str_d_free(dyn_string_t d_s){
+    free(d_s.data);
 }
 
 static bool is_digit(char ch){

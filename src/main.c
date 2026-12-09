@@ -10,6 +10,7 @@
 #include "sem_anal.h"
 #include "textout.h"
 #include "ir_gen.h"
+#include "general.h"
 
 
 
@@ -83,7 +84,8 @@ int main(int argc, char** argv){
     astree_node_t* s_tree = parse_page(page);
     if (do_print_parser_out) {print_out_tree(s_tree);}
 
-    bool success = analyze(s_tree);
+    TRASH* anal_trash = trash_create();
+    bool success = analyze(s_tree, anal_trash);
     
     if (success){
     }
@@ -105,9 +107,8 @@ int main(int argc, char** argv){
         int r = system(s_str);
     }
 
-    
-
-
+    trash_destroy(anal_trash);
+    free_astree(s_tree);
 
     free(text);
     fclose(file);
