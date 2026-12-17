@@ -1,8 +1,10 @@
 #ifndef FURBALL_PARSER
 #define FURBALL_PARSER
 
+
 #include "lexer.h"
 #include "hashmap.h"
+
 
 
 #include <stdarg.h>
@@ -27,9 +29,18 @@ typedef enum {
     AST_VALUE_ASSIGN,
     AST_VAR_DECL,
     AST_UNARY_OP,
-    AST_TYPE_WORD,
+
+    //AST_TYPE_WORD,
+
     AST_WHILE_STATEMENT,
+    AST_FOR_STATEMENT,
     AST_RETURN_STATEMENT,
+
+    AST_TYPE,
+
+    AST_AS_NODE,
+    AST_BREAK_NODE,
+    AST_CONTINUE_NODE,
 
     AST_NODE_TYPE_COUNT
 } astree_node_type_t;
@@ -52,9 +63,12 @@ static const short type_to_node_count[AST_NODE_TYPE_COUNT] = {
     [AST_VALUE_ASSIGN] = 2,
     [AST_VAR_DECL] = 3,
     [AST_UNARY_OP] = 1,
-    [AST_TYPE_WORD] = 0,
+    [AST_TYPE] = 0,
     [AST_WHILE_STATEMENT] = 2,
-    [AST_RETURN_STATEMENT] = 1
+    [AST_RETURN_STATEMENT] = 1,
+    [AST_AS_NODE] = 2,
+    [AST_BREAK_NODE] = 0,
+    [AST_CONTINUE_NODE] = 0
 };
 
 _Static_assert(sizeof(type_to_node_count) / sizeof(type_to_node_count[0]) == AST_NODE_TYPE_COUNT, "type_to_node_count lookup table has incorrect size");
@@ -62,7 +76,9 @@ _Static_assert(sizeof(type_to_node_count) / sizeof(type_to_node_count[0]) == AST
 typedef enum {
     UN_LOGICAL_NEGATION,
     UN_VALUE_NEGATION,
-    UN_BRACKETS
+    UN_BRACKETS,
+    UN_ADDRESS_OF,
+    UN_DEREFERNECE,
 } unary_op_type;
 
 typedef enum {
@@ -105,6 +121,7 @@ static const bin_op_type_t bin_op_token_to_node[token_type_count] = {
     [TK_INEQUALITY] = OP_NOT_EQUAL
 };
 
+
 typedef struct string_value {
     char* data;
     int length;
@@ -131,8 +148,8 @@ typedef struct {
 } astree_node_function_call_t;
 
 typedef struct {
-    type_word_type_t type;
-} astree_node_type_word_t;
+    type_t type;
+} astree_node_type_node_t;
 
 typedef struct {
     bool is_external;
@@ -152,6 +169,22 @@ typedef struct {
     literal_value_t literal_value;
 } astree_node_literal_t;
 
+typedef struct {
+    ex_str_t unique_name;
+} astree_node_loop_t;
+
+typedef struct {
+} astree_node_as_t;
+
+typedef struct {
+    ex_str_t loop_unique_name;
+} astree_node_break_t;
+
+typedef struct {
+    ex_str_t loop_unique_name;
+} astree_node_continue_t;
+
+
 typedef struct map_list map_list_t;
 
 typedef union {
@@ -161,8 +194,12 @@ typedef union {
     astree_node_literal_t lit;
     astree_node_unary_t unary;
     astree_node_function_call_t func_call;
-    astree_node_type_word_t type_word;
     astree_node_type_function_decl_t func_decl;
+    astree_node_as_t as_word;
+    astree_node_loop_t loop;
+    astree_node_continue_t continue_node;
+    astree_node_break_t break_node;
+    astree_node_type_node_t type_node;
 } node_specifics_t;
 
 typedef struct astree_node {
@@ -180,7 +217,7 @@ typedef struct astree_node {
     size_t node_count;
     size_t nodes_allocated;
 
-    type_word_type_t result_expression_type;
+    type_t result_expression_type;
 
     text_location_t text_location;
 
@@ -217,21 +254,25 @@ typedef struct astree_node {
 
 #define AST_RETURN_STATEMENT_CHILD_EXPR 0
 
+#define AST_AS_NODE_CHILD_INNER_PRIMARY 0
+#define AST_AS_NODE_CHILD_RESULT_TYPE 1
+
 
 astree_node_t* parse_page(token_page_t page);
 void free_astree(astree_node_t* node);
 
 
-static const token_type EXPRESSION_FIRST[] = {
+static const token_type_t EXPRESSION_FIRST[] = {
     TK_IDENTIFIER,
     TK_INT_LITERAL,
     TK_SUB,
     TK_LOGICAL_NEGATION,
     TK_CHAR_LITERAL,
-    TK_STRING_LITERAL
+    TK_STRING_LITERAL,
+    TK_ARROW,
 }; 
 
-static const token_type STATEMENT_FIRST[] = {
+static const token_type_t STATEMENT_FIRST[] = {
     TK_IDENTIFIER,
     TK_TYPE_WORD,
     TK_BLOCK_OPEN,
@@ -239,9 +280,22 @@ static const token_type STATEMENT_FIRST[] = {
     TK_WHILE_WORD,
     TK_FOR_WORD,
     TK_RETURN_WORD,
-    TK_EXTERNAL_WORD
+    TK_EXTERNAL_WORD,
+    TK_BREAK_WORD,
+    TK_CONTINUE_WORD,
+    TK_MUT_WORD,
+    TK_CONST_WORD,
+    TK_ARROW,
 };
 
+static const token_type_t TYPE_FIRST[] = {
+    TK_TYPE_WORD,
+    TK_MUT_WORD,
+    TK_MUL,
+    TK_ARROW,
+};
+
+#define TYPE_FIST_COUNT sizeof(TYPE_FIRST) / sizeof(TYPE_FIRST[0])
 
 
 #endif

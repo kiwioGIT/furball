@@ -18,7 +18,7 @@ typedef struct ex_str {
 
 
 typedef struct type_tuple {
-    type_word_type_t type;
+    type_t type;
     struct type_tuple* next;
 } type_tuple_t;
 
@@ -37,13 +37,13 @@ typedef struct hashMap {
     struct node** arr;
 } hashmap_t;
 
-#define MAP_NO_VALUE (map_value_t){.tuple.type = T_ERROR, .tuple.next = NULL}
-
+#define MAP_NO_VALUE (map_value_t){.tuple.type.word = T_ERROR, .tuple.next = NULL}
+#define EX_STR_EMPTY (ex_str_t){.allocated_size = 0, .data = NULL, .length = 0}
 
 ex_str_t ex_str_create(void);
 void ex_str_p_free(ex_str_t* s);
 void ex_str_put(ex_str_t* str, char c);
-void ex_str_add(ex_str_t* ex_str, char* str);
+void ex_str_add(ex_str_t* ex_str, const char* str);
 void ex_str_d_free(ex_str_t e_s);
 
 
@@ -54,7 +54,7 @@ map_value_t map_search(struct hashMap* mp, char* key);
 
 void initializeHashMap(struct hashMap* mp);
 
-type_tuple_t type_tuple_single(type_word_type_t type);
-void type_tuple_append(type_tuple_t* tuple, type_word_type_t type);
+type_tuple_t type_tuple_single(type_t type);
+void type_tuple_append(type_tuple_t* tuple, type_t type);
 
 #endif

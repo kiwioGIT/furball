@@ -2,14 +2,119 @@
 #include "textout.h"
 #include <unistd.h>
 
-static const char atomic_chars[] = {
-    '(', ')', '{', '}', ';', ','
-};
+
+typedef struct {
+    char *name;
+    token_t token;
+} keyword_entry_t;
+
+typedef struct {
+    char *symbol;
+    token_type_t type;
+} operator_entry_t;
+
+typedef struct {
+    char symbol;
+    token_type_t type;
+} atomic_token_entry_t;
+
+static const keyword_entry_t keywords_tokens[] = {
+    { "if",       { .type = TK_IF_WORD } },
+    { "else",     { .type = TK_ELSE_WORD } },
+    { "while",    { .type = TK_WHILE_WORD } },
+    { "for",      { .type = TK_FOR_WORD } },
+    { "fn",       { .type = TK_FUNCTION_WORD } },
+    { "return",   { .type = TK_RETURN_WORD } },
+    
+    { "as",       { .type = TK_AS_WORD } },
+
+    { "i64",      { .type = TK_TYPE_WORD, .value = { .type_word = T_I64 } } },
+    { "i32",      { .type = TK_TYPE_WORD, .value = { .type_word = T_I32 } } },
+    { "i16",      { .type = TK_TYPE_WORD, .value = { .type_word = T_I16 } } },
+    { "i8",       { .type = TK_TYPE_WORD, .value = { .type_word = T_I8 } } },
+
+    { "u64",      { .type = TK_TYPE_WORD, .value = { .type_word = T_UI64 } } },
+    { "u32",      { .type = TK_TYPE_WORD, .value = { .type_word = T_UI32 } } },
+    { "u16",      { .type = TK_TYPE_WORD, .value = { .type_word = T_UI16 } } },
+    { "u8",       { .type = TK_TYPE_WORD, .value = { .type_word = T_UI8 } } },
+
+    { "f32",      { .type = TK_TYPE_WORD, .value = { .type_word = T_F32 } } },
+    { "f64",      { .type = TK_TYPE_WORD, .value = { .type_word = T_F64 } } },
+    { "char",     { .type = TK_TYPE_WORD, .value = { .type_word = T_CHAR } } },
+    { "bool",     { .type = TK_TYPE_WORD, .value = { .type_word = T_BOOL } } },
+    { "void",     { .type = TK_TYPE_WORD, .value = { .type_word = T_VOID } } },
+
+    { "break",    { .type = TK_BREAK_WORD}},
+    { "continue",    { .type = TK_CONTINUE_WORD}},
+
+    { "mut",      { .type = TK_MUT_WORD}},
+    { "const",      { .type = TK_CONST_WORD}},
 
 
-static char operator_chars[] = {
-    '+', '-', '*', '/', '!', '=', '<', '>', '|', '&'
+    { "external", { .type = TK_EXTERNAL_WORD, .value = { .type_word = T_CHAR } } },
 };
+
+#define KEYWORDS_COUNT (sizeof(keywords_tokens) / sizeof(keywords_tokens[0]))
+
+#define OPERATOR_LIST \
+    X("+",  TK_ADD) \
+    X("-",  TK_SUB) \
+    X("*",  TK_MUL) \
+    X("/",  TK_DIV) \
+    X("!",  TK_LOGICAL_NEGATION) \
+    X("<",  TK_SMALLER) \
+    X(">",  TK_BIGGER) \
+    X("=",  TK_VALUE_ASSIGN) \
+    X("==", TK_EQUALITY) \
+    X("!=", TK_INEQUALITY) \
+    X(">=", TK_BIGGER_EQUAL) \
+    X("<=", TK_SMALLER_EQUAL) \
+    X("||", TK_LOGICAL_OR) \
+    X("&&", TK_LOGICAL_AND) \
+    X("->", TK_ARROW)
+
+
+#define X(symbol, type) { symbol, type },
+static const operator_entry_t operators_tokens[] = {
+    OPERATOR_LIST
+};
+#undef X
+
+#define OPERATORS_COUNT (sizeof(operators_tokens) / sizeof(operators_tokens[0]))
+
+#define X(symbol, type) symbol[0],
+static const char operator_first_chars[] = {
+    OPERATOR_LIST
+};
+#undef X
+#undef OPERATOR_LIST
+
+#define OPERATOR_FIRST_CHARS_COUNT (sizeof(operator_first_chars) / sizeof(operator_first_chars[0]))
+
+#define ATOMICS_LIST \
+    X('(', TK_BRACKET_OPEN) \
+    X(')', TK_BRACKET_CLOSE) \
+    X('{', TK_BLOCK_OPEN) \
+    X('}', TK_BLOCK_CLOSE) \
+    X(';', TK_STATEMENT_END) \
+    X(',', TK_COMMA)
+
+#define X(symbol, type) {symbol, type},
+static const atomic_token_entry_t atomic_chars_tokens[] = {
+    ATOMICS_LIST
+};
+#undef X
+
+#define ATOMICS_COUNT (sizeof(atomic_chars_tokens) / sizeof(atomic_chars_tokens[0]))
+
+#define X(symbol, type) symbol,
+static const char atomic_first_chars[] = {
+    ATOMICS_LIST
+};
+#undef X
+#undef ATOMICS_LIST
+
+
 
 
 
@@ -97,20 +202,12 @@ static bool is_name_char(char ch){
     return is_name_start(ch) || is_digit(ch);
 }
 
-static bool is_operator(char ch){
-    for (int i = 0; i < sizeof(operator_chars); ++i){
-        if (ch == operator_chars[i]){
-            return true;
-        }
-    }
-
-    return false;
-}
-
-static bool is_atomic(char ch){
-    for (int i = 0; i < sizeof(atomic_chars); ++i){
-        if (ch == atomic_chars[i]){
-            return true;
+static bool is_operator_char(char c) {
+    for (size_t i = 0; i < OPERATORS_COUNT; i++) {
+        for (size_t j = 0; operators_tokens[i].symbol[j] != '\0'; j++) {
+            if (operators_tokens[i].symbol[j] == c) {
+                return true;
+            }
         }
     }
 
@@ -121,8 +218,8 @@ static bool is_atomic(char ch){
 bool is_universal_ender(char ch){
     if (isspace((unsigned char)ch)){ return true; }
 
-    for (int i = 0; i < sizeof(atomic_chars); ++i){
-        if (ch == atomic_chars[i]){
+    for (int i = 0; i < sizeof(atomic_first_chars); ++i){
+        if (ch == atomic_first_chars[i]){
             return true;
         }
     }
@@ -136,8 +233,8 @@ bool is_name_ender(char ch){
 
     if (is_universal_ender(ch)){ return true; }
 
-    for (int i = 0; i < sizeof(operator_chars); ++i){
-        if (ch == operator_chars[i]){
+    for (int i = 0; i < sizeof(operator_first_chars); ++i){
+        if (ch == operator_first_chars[i]){
             return true;
         }
     }
@@ -146,11 +243,6 @@ bool is_name_ender(char ch){
 }
 
 
-
-
-/**
- * String view to string compare
- */
 bool svtoscmp(char* str, char* str_end, char* str2){
     size_t l = strlen(str2);
     if (str_end - str != l){
@@ -159,49 +251,33 @@ bool svtoscmp(char* str, char* str_end, char* str2){
     else return memcmp(str, str2, l) == 0;
 }
 
+bool keyword_lookup(char* str, char* str_end, token_t* out) {
+    for (size_t i = 0; i < KEYWORDS_COUNT; i++) {
+        if (svtoscmp(str, str_end, keywords_tokens[i].name)) {
+            *out = keywords_tokens[i].token;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool operator_look_up(char* str, char* str_end, token_t* out){
+    for (size_t i = 0; i < OPERATORS_COUNT; i++) {
+        if (svtoscmp(str, str_end, operators_tokens[i].symbol)) {
+            out->type = operators_tokens[i].type;
+            return true;
+        }
+    }
+
+    return false;
+}
 
 token_t name_to_token(char* str, char* str_end){
-    if (svtoscmp(str, str_end, "if")){
-        return (token_t) {.type = TK_IF_WORD};
-    }
-    if (svtoscmp(str, str_end, "else")){
-        return (token_t) {.type = TK_ELSE_WORD};
-    }
-    if (svtoscmp(str, str_end, "while")){
-        return (token_t) {.type = TK_WHILE_WORD};
-    }
-    if (svtoscmp(str, str_end, "for")){
-        return (token_t) {.type = TK_FOR_WORD};
-    }
-    if (svtoscmp(str, str_end, "fn")){
-        return (token_t) {.type = TK_FUNCTION_WORD};
-    }
-    if (svtoscmp(str, str_end, "return")){
-        return (token_t) {.type = TK_RETURN_WORD};
-    }
-    if (svtoscmp(str, str_end, "i64")){
-        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_I64}};
-    }
-    if (svtoscmp(str, str_end, "i32")){
-        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_I32}};
-    }
-    if (svtoscmp(str, str_end, "i16")){
-        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_I16}};
-    }
-    if (svtoscmp(str, str_end, "i8")){
-        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_I8}};
-    }
-    if (svtoscmp(str, str_end, "f32")){
-        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_F32}};
-    }
-    if (svtoscmp(str, str_end, "char")){
-        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_CHAR}};
-    }
-    if (svtoscmp(str, str_end, "void")){
-        return (token_t) {.type = TK_TYPE_WORD, .value = { .type_word = T_VOID}};
-    }
-    if (svtoscmp(str, str_end, "external")){
-        return (token_t) {.type = TK_EXTERNAL_WORD, .value = { .type_word = T_CHAR}};
+    token_t tk = {.type = TK_ERROR, .text_location = {0}, .value = {0}};
+
+    if (keyword_lookup(str, str_end, &tk)) {
+        return tk;
     }
 
     for (size_t i = 0; i < str_end - str; ++i){
@@ -210,63 +286,19 @@ token_t name_to_token(char* str, char* str_end){
         }
     }
 
-    token_t tk;
     tk.type = TK_IDENTIFIER;
     tk.value.s = dyn_str_from_view(str, str_end - str);
     return tk;
 }
 
-token_t op_to_token(char* str, char* str_end){
-    token_t tk = {.type = TK_ERROR};
-
-    if (svtoscmp(str, str_end, "+")){
-        tk.type = TK_ADD;
-    }
-    else if (svtoscmp(str, str_end, "-")){
-        tk.type = TK_SUB;
-    }
-    else if (svtoscmp(str, str_end, "*")){
-        tk.type = TK_MUL;
-    }
-    else if (svtoscmp(str, str_end, "/")){
-        tk.type = TK_DIV;
-    }
-    else if (svtoscmp(str, str_end, "!")){
-        tk.type = TK_LOGICAL_NEGATION;
-    }
-    else if (svtoscmp(str, str_end, "<")){
-        tk.type = TK_SMALLER;
-    }
-    else if (svtoscmp(str, str_end, ">")){
-        tk.type = TK_BIGGER;
-    }
-    else if (svtoscmp(str, str_end, "=")){
-        tk.type = TK_VALUE_ASSIGN;
-    }
-    else if (svtoscmp(str, str_end, "==")){
-        tk.type = TK_EQUALITY;
-    }
-    else if (svtoscmp(str, str_end, "!=")){
-        tk.type = TK_INEQUALITY;
-    }
-    else if (svtoscmp(str, str_end, ">=")){
-        tk.type = TK_BIGGER_EQUAL;
-    }
-    else if (svtoscmp(str, str_end, "<=")){
-        tk.type = TK_SMALLER_EQUAL;
-    }
-    else if (svtoscmp(str, str_end, "||")){
-        tk.type = TK_LOGICAL_OR;
-    }
-    else if (svtoscmp(str, str_end, "&&")){
-        tk.type = TK_LOGICAL_AND;
-    }
-    else if (svtoscmp(str, str_end, "->")){
-        tk.type = TK_TRAIL_RETURN;
+token_type_t op_to_token_type(char* str, char* str_end){
+    for (size_t i = 0; i < OPERATORS_COUNT; i++) {
+        if (svtoscmp(str, str_end, operators_tokens[i].symbol)) {
+            return operators_tokens[i].type;
+        }
     }
 
-
-    return tk;
+    return TK_ERROR;
 }
 
 
@@ -379,38 +411,41 @@ bool try_read_name(char** i_str, token_page_t* page, token_t* return_token){
 
 
 bool try_read_operator(char** i_str, token_page_t* page, token_t* return_token){
-    if (!is_operator(**i_str)){ return false;}
+    if (!is_operator_char(**i_str)){ return false;}
 
     char* str_start = *i_str;
 
-    while (is_operator(**i_str)) {++(*i_str);}
+    token_t ret_tk;
+    char* last_valid_end = *i_str;
+    
+    while (is_operator_char(**i_str)) {
+        ++(*i_str);
+        if(operator_look_up(str_start, *i_str, &ret_tk)){
+            *return_token = ret_tk;
+            last_valid_end = *i_str;
+        }
+        
+    }
+    
+    *i_str = last_valid_end;
+    
+    return last_valid_end != str_start;
+}
 
-    *return_token = op_to_token(str_start, *i_str);
-    return true;
+bool atomic_token_lookup(char c, token_t *out) {
+    for (size_t i = 0; i < ATOMICS_COUNT; i++) {
+        if (c == atomic_chars_tokens[i].symbol) {
+            out->type = atomic_chars_tokens[i].type;
+            return true;
+        }
+    }
+
+    return false;
 }
 
 bool try_read_atomic(char** i_str, token_page_t* page, token_t* return_token){
-    if (!is_atomic(**i_str)){ return false;}
     token_t tk = {.type = TK_ERROR};
-    if (**i_str == '('){
-        tk.type = TK_BRACKET_OPEN;
-    }
-    else if (**i_str == ')'){
-        tk.type = TK_BRACKET_CLOSE;
-    }
-    else if (**i_str == '{'){
-        tk.type = TK_BLOCK_OPEN;
-    }
-    else if (**i_str == '}'){
-        tk.type = TK_BLOCK_CLOSE;
-    }
-    else if (**i_str == ';'){
-        tk.type = TK_STATEMENT_END;
-    }
-    else if (**i_str == ','){
-        tk.type = TK_COMMA;
-    }
-    else {
+    if (!atomic_token_lookup(**i_str, &tk)) {
         return false;
     }
 

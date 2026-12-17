@@ -31,18 +31,18 @@ void ex_str_put(ex_str_t* str, char c){
     str->length++;
 }
 
-void ex_str_add(ex_str_t* ex_str, char* str){
+void ex_str_add(ex_str_t* ex_str,  const char* str){
     while (*str){
         ex_str_put(ex_str, *str);
         ++str;
     }
 }
 
-type_tuple_t type_tuple_single(type_word_type_t type){
+type_tuple_t type_tuple_single(type_t type){
     return (type_tuple_t){.type = type, .next = NULL};
 }
 
-void type_tuple_append(type_tuple_t* tuple, type_word_type_t type){
+void type_tuple_append(type_tuple_t* tuple, type_t type){
     while (tuple->next != NULL){
         tuple = tuple->next;
     }
@@ -55,7 +55,7 @@ void type_tuple_append(type_tuple_t* tuple, type_word_type_t type){
 
 
 bool map_is_no_value(map_value_t mv){
-    return mv.tuple.type == T_ERROR;
+    return mv.tuple.type.word == T_ERROR;
 }
 
 

@@ -1,23 +1,48 @@
 #include "textout.h"
 
-const char t_word_to_str[][_TYPE_WORD_COUNT] = {
-    [T_ERROR] = "ERROR_t",
-    [T_UNKNOWN] = "UNKNOWN_t",
+const char t_word_str_name[][_TYPE_WORD_COUNT] = {
+    [T_ERROR]       = "ERROR_t",
+    [T_UNKNOWN_NUMERIC]     = "UNKNOWN_NUMERIC_t",
 
-    [T_VOID] = "void",
+    [T_VOID]        = "void",
 
-    [T_CHAR] = "i8",
+    [T_CHAR]        = "char",
 
-    [T_I8] = "i8",
-    [T_I16] = "i16",
-    [T_I32] = "i32",
-    [T_I64] = "i64",
+    [T_I8]          = "i8",
+    [T_I16]         = "i16",
+    [T_I32]         = "i32",
+    [T_I64]         = "i64",
     
-    [T_F32] = "f32",
-    [T_F64] = "f64",
+    [T_F32]         = "f32",
+    [T_F64]         = "f64",
 
-    [T_FUNCTION] = "fn",
+    [T_BOOL]        = "bool",
+
+    [T_FUNCTION]    = "fn",
 };
+
+const char *node_type_str_names[AST_NODE_TYPE_COUNT] = {
+    [AST_ERROR]                    = "AST_ERROR",
+    [AST_PROGRAM]                  = "AST_PROGRAM",
+    [AST_FUNCTION_DECL]            = "AST_FUNCTION_DECL",
+    [AST_FUNCTION_DECL_PARAM_PACK] = "AST_FUNCTION_DECL_PARAM_PACK",
+    [AST_IF_STATEMENT]             = "AST_IF_STATEMENT",
+    [AST_BLOCK]                    = "AST_BLOCK",
+    [AST_BINARY_OP]                = "AST_BINARY_OP",
+    [AST_PARAM]                    = "AST_PARAM",
+    [AST_IDENTIFIER]               = "AST_IDENTIFIER",
+    [AST_LITERAL]                  = "AST_LITERAL",
+    [AST_FUNCTION_CALL]            = "AST_FUNCTION_CALL",
+    [AST_FUNCTION_CALL_PARAM_PACK] = "AST_FUNCTION_CALL_PARAM_PACK",
+    [AST_VALUE_ASSIGN]             = "AST_VALUE_ASSIGN",
+    [AST_VAR_DECL]                 = "AST_VAR_DECL",
+    [AST_UNARY_OP]                 = "AST_UNARY_OP",
+    [AST_WHILE_STATEMENT]          = "AST_WHILE_STATEMENT",
+    [AST_RETURN_STATEMENT]         = "AST_RETURN_STATEMENT",
+    [AST_AS_NODE]                  = "AST_AS_NODE"
+};
+
+
 
 void print_out_tree_impl(astree_node_t* tree, char* pref, int pref_end){
     printf("%s", pref);
@@ -53,8 +78,15 @@ bool print_located_error_msg(text_location_t location, const char* headline, con
     FILE *file = fopen(location.origin_filepath, "r");
 
     if (file == NULL) {
-        printf("File unavaible\n");
+        printf("Error printing: File unavaible: ");
         perror(location.origin_filepath);
+        printf("Original headline: %s\n", headline);
+        va_list args;
+        va_start(args, format);
+        printf("Original message: ");
+        vprintf(format, args);
+        va_end(args);
+        printf("\n");
         return 1;
     }
 
@@ -174,8 +206,6 @@ void print_op_type(bin_op_type_t op){
     }
 }
 
-
-
 void print_node(astree_node_t* node){
     if (node == NULL){
         printf("NULL");
@@ -221,9 +251,6 @@ void print_node(astree_node_t* node){
     case AST_VALUE_ASSIGN:
         printf("VAL_ASSIGN");
         break;
-    case AST_TYPE_WORD:
-        printf("TYPE_WORD");
-        break;
     case AST_BLOCK:
         printf("BLOCK");
         break;
@@ -247,6 +274,15 @@ void print_node(astree_node_t* node){
         break;
     case AST_FUNCTION_DECL:
         printf("FUNCTION_DECL");
+        break;
+    case AST_RETURN_STATEMENT:
+        printf("RETURN_STATEMENT");
+        break;
+    case AST_AS_NODE:
+        printf("AS_NODE");
+        break;
+    case AST_TYPE:
+        printf("TYPE->WORD_ID->%i", node->node_type_specific.type_node.type.word);
         break;
     default:
         printf("UNNAMED_NODE->%i", node->type);

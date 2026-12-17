@@ -1,0 +1,68 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Furball",
+  "scopeName": "source.furball",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#chars" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#functions" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-slash.furball", "match": "//.*$" },
+        { "name": "comment.block.furball", "begin": "/\\*", "end": "\\*/" }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.furball",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [{ "name": "constant.character.escape.furball", "match": "\\\\." }]
+    },
+    "chars": {
+      "name": "string.quoted.single.furball",
+      "begin": "'",
+      "end": "'",
+      "patterns": [{ "name": "constant.character.escape.furball", "match": "\\\\." }]
+    },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.hex.furball", "match": "\\b0[xX][0-9a-fA-F]+\\b" },
+        { "name": "constant.numeric.float.furball", "match": "\\b\\d+\\.\\d+([eE][+-]?\\d+)?\\b" },
+        { "name": "constant.numeric.integer.furball", "match": "\\b\\d+\\b" }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        { "name": "keyword.control.furball", "match": "\\b(if|else|while|for|return|break|continue|as)\\b" },
+        { "name": "keyword.other.furball", "match": "\\b(fn|external|mut|const)\\b" }
+      ]
+    },
+    "types": {
+      "name": "storage.type.furball",
+      "match": "\\b(i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|char|bool|void)\\b"
+    },
+    "functions": {
+      "patterns": [
+        {
+          "name": "entity.name.function.furball",
+          "match": "(?<=\\bfn\\s+)[A-Za-z_][A-Za-z0-9_]*"
+        },
+        {
+          "name": "entity.name.function.call.furball",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+        }
+      ]
+    },
+    "operators": {
+      "name": "keyword.operator.furball",
+      "match": "->|==|!=|>=|<=|\\|\\||&&|[+\\-*/=!<>]"
+    }
+  }
+}

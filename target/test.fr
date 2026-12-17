@@ -2,13 +2,9 @@
 
 external fn putchar(char x) -> char;
 
-fn f1(i32 x, i32 y) -> i32 {
-    return x + y;
-}
-
 fn main() -> i32 {
     i32 x = 10 * (20 + 10 + 1);
-    char c = 'z';
+    char c = 'z' as char;
     if (x == 300){
         putchar('#');
         putchar('\n');
@@ -19,4 +15,5 @@ fn main() -> i32 {
     }
     return x;
 }
+
 

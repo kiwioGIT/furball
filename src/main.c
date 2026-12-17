@@ -5,13 +5,14 @@
 #include <unistd.h>
 
 
+#define DO_IR_COMMENTS
+
 #include "lexer.h"
 #include "parser.h"
 #include "sem_anal.h"
 #include "textout.h"
 #include "ir_gen.h"
 #include "general.h"
-
 
 
 
@@ -28,9 +29,10 @@ int main(int argc, char** argv){
 
     bool do_print_lexer_out = false;
     bool do_print_parser_out = false;
+    bool force_compile = false;
     optind = 2;
     int opt;
-    while ((opt = getopt(argc, argv, "lpo:")) != -1) {
+    while ((opt = getopt(argc, argv, "lpo:f")) != -1) {
         switch (opt) {
         case 'l':
             do_print_lexer_out = true;
@@ -40,6 +42,9 @@ int main(int argc, char** argv){
             break;
         case 'o':
             out_file = optarg;
+            break;
+        case 'f':
+            force_compile = true;
             break;
         default:
             break;
@@ -95,8 +100,10 @@ int main(int argc, char** argv){
     
     
 
-    if (success){
-
+    if (success || force_compile){
+        if (!success){
+            printf("\033[1;33m FORCING THROUGH\033[0m\n");
+        }
         char g_str[100] = {0};
         sprintf(g_str, "%s.ll", out_file);
         gen(s_tree, g_str);

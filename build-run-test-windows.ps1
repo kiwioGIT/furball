@@ -1,9 +1,5 @@
-gcc src/*.c -o target/frblc.exe -O3
+make
 
-if ($LASTEXITCODE -ne 0) {
-    exit 1
-}
-
-./target/frblc.exe test.fr -o target/out.exe
+./target/frblc.exe test.fr -o target/out.exe -f
 ./target/out.exe
 Write-Host exitcode = $LASTEXITCODE -NoNewLine

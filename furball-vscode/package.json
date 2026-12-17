@@ -1,0 +1,23 @@
+{
+  "name": "furball-language",
+  "displayName": "Furball",
+  "version": "0.0.1",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "furball",
+        "aliases": ["Furball", "furball"],
+        "extensions": [".fr"]
+      }
+    ],
+    "grammars": [
+      {
+        "language": "furball",
+        "scopeName": "source.furball",
+        "path": "./syntaxes/furball.tmLanguage.json"
+      }
+    ]
+  }
+}

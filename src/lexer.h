@@ -1,6 +1,8 @@
 #ifndef FURBALL_LEXER
 #define FURBALL_LEXER
 
+#include "general.h"
+
 #include <stdio.h>
 #include <stdbool.h>
 #include <string.h>
@@ -60,37 +62,23 @@ typedef enum {
     TK_COMMA,
     TK_FUNCTION_WORD,
 
-    TK_TRAIL_RETURN,
+    TK_ARROW,
 
     TK_RETURN_WORD,
 
+    TK_BREAK_WORD,
+    TK_CONTINUE_WORD,
+
+    TK_AS_WORD,
+
+    TK_MUT_WORD,
+
     TK_END_OF_FILE,
 
+    TK_CONST_WORD,
+
     token_type_count
-} token_type;
-
-
-typedef enum type_word_type {
-    T_ERROR,
-    T_UNKNOWN,
-
-    T_VOID,
-
-    T_CHAR,
-
-    T_I8,
-    T_I16,
-    T_I32,
-    T_I64,
-    
-    T_F32,
-    T_F64,
-
-    T_FUNCTION,
-    T_PTR,
-
-    _TYPE_WORD_COUNT
-} type_word_type_t;
+} token_type_t;
 
 
 
@@ -99,8 +87,6 @@ typedef struct dyn_string {
     char* data;
     int size;
 } dyn_string_t;
-
-
 
 typedef union {
     long long i;
@@ -118,7 +104,7 @@ typedef struct {
 } text_location_t;
 
 typedef struct token {
-    token_type type;
+    token_type_t type;
     token_value_type value;
     text_location_t text_location;
 } token_t;
