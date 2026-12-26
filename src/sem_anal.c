@@ -201,8 +201,9 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         }
 
         map_value_t mv = {.tuple = type_tuple_single(node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_node.type), .unique_name = get_unique_name(node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name)};
-        map_insert(list->map, node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name, mv);
-
+        
+        
+        
 
         if (node->nodes[AST_VAR_DECL_CHILD_EXPRESSION] == NULL || node->nodes[AST_VAR_DECL_CHILD_EXPRESSION]->type == AST_ERROR){
             res.success = true;
@@ -210,6 +211,9 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         }
 
         anal_result_t expr = analyze_node(node->nodes[AST_VAR_DECL_CHILD_EXPRESSION], list);
+        
+        
+        
 
         if (!is_implicit_convertsion(node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_node.type, expr.result_type)) {
             res.success = false;
@@ -218,7 +222,14 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         else {
             res.success = true;
         }
-
+        
+        
+        if (mv.tuple.type.word == T_ARRAY && mv.tuple.type.array_size == 0){
+            mv.tuple.type.array_size = expr.result_type.array_size;
+            node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_node.type.array_size = mv.tuple.type.array_size;
+        }
+        
+        map_insert(list->map, node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name, mv);
         node->result_expression_type = mv.tuple.type;
         //node->nodes[AST_VAR_DECL_CHILD_EXPRESSION]->result_expression_type = mval.tuple.type;
         resolve_unknown_types(node);
@@ -238,6 +249,7 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         node->result_expression_type = expr.result_type;
         
         anal_result_t ar = analyze_node(node->nodes[AST_VALUE_ASSIGN_CHILD_ID], list);
+        
         
         if (!is_implicit_convertsion(ar.result_type, expr.result_type)){
             res.success = false;
@@ -348,7 +360,7 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
             *r_t.ptr_target = inside_expr.result_type;
             node->result_expression_type = r_t;
 
-            if (node->nodes[0]->type != AST_IDENTIFIER){
+            if (node->nodes[0]->type != AST_IDENTIFIER && node->nodes[0]->type != AST_ARRAY_VALUE_BLOCK){
                 print_located_error_msg(node->nodes[0]->text_location, ERROR_HEADLINE, "Address Of Operator needs a L Value Expression");
             }
 
@@ -482,12 +494,30 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
             return res;
         }
         
-        anal_result_t expr_res = analyze_node(node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR], list);
-
         const type_t f_type = search_back->nodes[AST_FUNCTION_DECL_CHILD_TYPE_WORD]->node_type_specific.type_node.type;
         node->result_expression_type = f_type;
+
+        astree_node_t* expr_node = node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR];
+        bool has_expr = expr_node != NULL && expr_node->type != AST_ERROR;
+
+        if (f_type.word == T_VOID){
+            if (has_expr){
+                print_located_error_msg(expr_node->text_location, ERROR_HEADLINE, "Void function cannot return a value");
+                res.success = false;
+                return res;
+            }
+            return res;
+        }
+
+        if (!has_expr){
+            print_located_error_msg(node->text_location, ERROR_HEADLINE, "Non-void function must return a value of type: %s", t_word_str_name[f_type.word]);
+            res.success = false;
+            return res;
+        }
+
+        anal_result_t expr_res = analyze_node(expr_node, list);
         if (!is_implicit_convertsion(expr_res.result_type, f_type)){
-            print_located_error_msg(node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR]->text_location, ERROR_HEADLINE, "Retrun expression not matching functions type, Expected: %s, but recived: %s", t_word_str_name[f_type.word], t_word_str_name[expr_res.result_type.word]);
+            print_located_error_msg(expr_node->text_location, ERROR_HEADLINE, "Retrun expression not matching functions type, Expected: %s, but recived: %s", t_word_str_name[f_type.word], t_word_str_name[expr_res.result_type.word]);
             res.success = false;
             return res;
         }

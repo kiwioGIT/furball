@@ -365,7 +365,18 @@ bool try_read_char_literal(char** i_str, token_page_t* page, token_t* return_tok
     ++(*i_str);
     char* str_start = *i_str;
     
-    while (**i_str != '\'') {++(*i_str); }
+    while (**i_str && **i_str != '\'' && **i_str != '\n') {
+        if (**i_str == '\\'){
+            ++(*i_str);
+            if (!**i_str || **i_str == '\n'){ break; }
+        }
+        ++(*i_str);
+    }
+
+    if (**i_str != '\''){
+        *return_token = (token_t){.type = TK_ERROR, .value = { .i = 0}};
+        return true;
+    }
 
     char* str_end = *i_str;
     ++(*i_str);
@@ -373,13 +384,35 @@ bool try_read_char_literal(char** i_str, token_page_t* page, token_t* return_tok
     if (str_end - str_start == 1){
         *return_token = (token_t){.type = TK_CHAR_LITERAL, .value = {.c = str_start[0]}};
     }
-    else {
-        if (str_start[0] == '\\' && str_start[1] == 'n'){
-            *return_token = (token_t){.type = TK_CHAR_LITERAL, .value = {.c = '\n'}};
+    else if (str_end - str_start == 2 && str_start[0] == '\\'){
+        char escaped = 0;
+        bool valid_escape = true;
+        switch (str_start[1]){
+        case 'n':  escaped = '\n'; break;
+        case 't':  escaped = '\t'; break;
+        case 'r':  escaped = '\r'; break;
+        case 'a':  escaped = '\a'; break;
+        case 'b':  escaped = '\b'; break;
+        case 'f':  escaped = '\f'; break;
+        case 'v':  escaped = '\v'; break;
+        case '\\': escaped = '\\'; break;
+        case '\'': escaped = '\''; break;
+        case '"':  escaped = '"';  break;
+        case '?':  escaped = '?';  break;
+        case '0':  escaped = '\0'; break;
+        default:
+            valid_escape = false;
+            break;
+        }
+        if (valid_escape){
+            *return_token = (token_t){.type = TK_CHAR_LITERAL, .value = {.c = escaped}};
         }
         else{
             *return_token = (token_t){.type = TK_ERROR, .value = { .i = 0}};
         }
+    }
+    else{
+        *return_token = (token_t){.type = TK_ERROR, .value = { .i = 0}};
     }
     return true;
 }
@@ -506,7 +539,35 @@ token_page_t tokenize(char* filepath){
         } 
 
         if (!*i_str){break;}
-        if (i_str[0] == '/' && i_str[1] == '/'){while(i_str[0] && i_str[0] != '\n'){++i_str;}}
+
+        if (i_str[0] == '/' && i_str[1] == '/'){
+            if (last_unknown_start_error.length != 0){
+                print_located_error_msg(last_unknown_start_error, ERROR_HEADLINE, "Unknown token start: %c", *(i_str - last_unknown_start_error.length));
+                last_unknown_start_error.length = 0;
+            }
+            while (*i_str && *i_str != '\n'){ ++i_str; }
+            continue;
+        }
+
+        if (i_str[0] == '/' && i_str[1] == '*'){
+            if (last_unknown_start_error.length != 0){
+                print_located_error_msg(last_unknown_start_error, ERROR_HEADLINE, "Unknown token start: %c", *(i_str - last_unknown_start_error.length));
+                last_unknown_start_error.length = 0;
+            }
+            i_str += 2;
+            while (*i_str && !(i_str[0] == '*' && i_str[1] == '/')){
+                if (*i_str == '\n'){
+                    ++nl_count;
+                    last_nl = i_str;
+                }
+                ++i_str;
+            }
+            if (*i_str){
+                i_str += 2;
+            }
+            continue;
+        }
+
         char* token_text_start = i_str;
         token_t new_token = (token_t){.type = TK_ERROR};
         if      (try_read_atomic        (&i_str, &page, &new_token));

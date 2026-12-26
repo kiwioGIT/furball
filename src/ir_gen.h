@@ -316,6 +316,15 @@ ex_str_t gen_conversion_ir(FILE* file, type_t source_type_total, ex_str_t source
 ex_str_t gen_ir(FILE* file, astree_node_t* node);
 ex_str_t gen_value_assign(FILE* file, astree_node_t* node);
 
+bool node_ends_with_return(astree_node_t* node){
+    if (node == NULL) return false;
+    if (node->type == AST_RETURN_STATEMENT) return true;
+    if (node->type == AST_BLOCK && node->node_count > 0){
+        return node_ends_with_return(node->nodes[node->node_count - 1]);
+    }
+    return false;
+}
+
 
 void gen_func_decl_internal(FILE* file, astree_node_t* node){
     ir_out_no_indent(file, "define %s @%s", type_node_to_str(node->nodes[AST_FUNCTION_DECL_CHILD_TYPE_WORD]), node->nodes[AST_FUNCTION_DECL_CHILD_ID]->node_type_specific.id.name);
@@ -369,6 +378,11 @@ void gen_func_decl_internal(FILE* file, astree_node_t* node){
     ir_out_nl(file);
 
     gen_ir(file, node->nodes[AST_FUNCTION_DECL_CHILD_BODY_STATEMENT]);
+
+    type_t return_type = node->nodes[AST_FUNCTION_DECL_CHILD_TYPE_WORD]->node_type_specific.type_node.type;
+    if (return_type.word == T_VOID && !node_ends_with_return(node->nodes[AST_FUNCTION_DECL_CHILD_BODY_STATEMENT])){
+        ir_out_line(file, "ret void");
+    }
 
     ir_out_no_indent(file, "}\n");
     ir_out_nl(file);
@@ -682,8 +696,15 @@ ex_str_t gen_binary_op(FILE* file, astree_node_t* node){
 }
 
 ex_str_t gen_return_statement(FILE* file, astree_node_t* node){
-    ex_str_t e = gen_ir(file, node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR]);
-    ir_out_line(file, "ret %s %s", t_word_to_ir[node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR]->result_expression_type.word], e.data);
+    astree_node_t* expr_node = node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR];
+
+    if (node->result_expression_type.word == T_VOID || expr_node == NULL || expr_node->type == AST_ERROR){
+        ir_out_line(file, "ret void");
+        return EX_STR_EMPTY;
+    }
+
+    ex_str_t e = gen_ir(file, expr_node);
+    ir_out_line(file, "ret %s %s", t_word_to_ir[node->result_expression_type.word], e.data);
 
     ex_str_d_free(e);
     return EX_STR_EMPTY;
@@ -729,7 +750,6 @@ ex_str_t gen_value_assign(FILE* file, astree_node_t* node){
     
     const type_t value_type = node->nodes[AST_VALUE_ASSIGN_CHILD_EXPRESSION]->result_expression_type;
     
-    ir_out_line(file, " ; value assign of type: %s", t_word_str_name[value_type.word]);
     ex_str_t expr_reg = gen_ir(file, node->nodes[AST_VALUE_ASSIGN_CHILD_EXPRESSION]);
     
     ex_str_t dest = gen_ir(file, node->nodes[AST_VALUE_ASSIGN_CHILD_ID]);
@@ -860,6 +880,12 @@ ex_str_t gen_unary_op(FILE* file, astree_node_t* node){
         return out_rg;
     }
     else if (node->node_type_specific.unary.unary_type == UN_ADDRESS_OF){
+        node->nodes[0]->is_l_side = true;
+        return gen_ir(file, node->nodes[0]);
+        
+        if (node->nodes[0]->type == AST_ARRAY_VALUE_BLOCK){
+            return gen_ir(file, node->nodes[0]);
+        }
         //ex_str_t ex_s = get_tmp_rg();
         map_value_t search_res = list_wide_search(node->map_list, node->nodes[0]->node_type_specific.id.name);
         //ir_out(file, "%s = load %s, ptr %s", ex_s.data, t_word_to_ir[search_res.tuple.type.word], search_res.unique_name.data);

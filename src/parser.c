@@ -173,6 +173,8 @@ astree_node_t* parse_binary_stacking_operation(token_page_t page, size_t* pos, t
 }
 
 
+
+
 astree_node_t* parse_function_call_pack(token_page_t page, size_t* pos){
     return parse_pack_like(page, pos, TK_BRACKET_OPEN, TK_BRACKET_CLOSE, TK_COMMA, AST_FUNCTION_CALL_PARAM_PACK,
                             parse_expression, EXPRESSION_FIRST, sizeof(EXPRESSION_FIRST));
@@ -278,8 +280,16 @@ astree_node_t* parse_primary(token_page_t page, size_t* pos){
     }
     else if (page.tokens[*pos].type == TK_STRING_LITERAL){
         token_t lit_tk = parse_eat(page, pos, TK_STRING_LITERAL);
-        astree_node_t* node = create_literal(LIT_STRING, &lit_tk.value.s, lit_tk.text_location);
-        
+        astree_node_t* node = create_node(AST_ARRAY_VALUE_BLOCK, lit_tk.text_location);
+
+        for (int i = 0; i < lit_tk.value.s.size; ++i){
+            char c = lit_tk.value.s.data[i];
+            *node_new_extra_child(node) = create_literal(LIT_CHAR, &c, lit_tk.text_location);
+        }
+
+        char null_char = '\0';
+        *node_new_extra_child(node) = create_literal(LIT_CHAR, &null_char, lit_tk.text_location);
+
         return node;
     }
     else if (page.tokens[*pos].type == TK_BRACKET_OPEN) {
@@ -482,15 +492,20 @@ astree_node_t* parse_var_declaration(token_page_t page, size_t* pos){
 }
 
 
-
-
-astree_node_t* parse_assign(token_page_t page, size_t* pos){
+astree_node_t* parse_assign_core(token_page_t page, size_t* pos){
     astree_node_t* v = create_node(AST_VALUE_ASSIGN, page.tokens[*pos].text_location);
 
     v->nodes[0] = parse_expression(page, pos);
     v->nodes[0]->is_l_side = true;
     parse_eat(page, pos, TK_VALUE_ASSIGN);
     v->nodes[1] = parse_expression(page, pos);
+    
+    return v;
+}
+
+
+astree_node_t* parse_assign(token_page_t page, size_t* pos){
+    astree_node_t* v = parse_assign_core(page, pos);
     parse_eat(page, pos, TK_STATEMENT_END);
     return v;
 }
@@ -558,11 +573,42 @@ astree_node_t* parse_while_statement(token_page_t page, size_t* pos){
 }
 
 
+astree_node_t* parse_for_statement(token_page_t page, size_t* pos){
+    token_t for_tk = parse_eat(page, pos, TK_FOR_WORD);
+    parse_eat(page, pos, TK_BRACKET_OPEN);
+    
+    
+    astree_node_t* block_node = create_node(AST_BLOCK, for_tk.text_location);
+    
+    *node_new_extra_child(block_node) = parse_var_declaration(page, pos);
+    
+    astree_node_t* while_node = create_node(AST_WHILE_STATEMENT, for_tk.text_location);
+    while_node->nodes[AST_WHILE_STATEMENT_CHILD_CONDITION_EXPRESSION] = parse_expression(page, pos);
+    parse_eat(page, pos, TK_STATEMENT_END);
+    
+    astree_node_t* inner_block = create_node(AST_BLOCK, for_tk.text_location);
+    astree_node_t* cycle_statement = parse_assign_core(page, pos);
+    parse_eat(page, pos, TK_BRACKET_CLOSE);
+    *node_new_extra_child(inner_block) = parse_statement(page, pos);
+    *node_new_extra_child(inner_block) = cycle_statement;
+    
+    while_node->nodes[AST_WHILE_STATEMENT_CHILD_BODY_STATEMENT] = inner_block;
+    
+    *node_new_extra_child(block_node) = while_node;
+    
+    return block_node;
+}
+
 
 astree_node_t* parse_return_statement(token_page_t page, size_t* pos){
     token_t ret_tk = parse_eat(page, pos, TK_RETURN_WORD);
     astree_node_t* ret_node = create_node(AST_RETURN_STATEMENT, ret_tk.text_location);
-    ret_node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR] = parse_expression(page, pos);
+    if (page.tokens[*pos].type == TK_STATEMENT_END){
+        ret_node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR] = create_node(AST_ERROR, ret_tk.text_location);
+    }
+    else{
+        ret_node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR] = parse_expression(page, pos);
+    }
     parse_eat(page, pos, TK_STATEMENT_END);
 
     return ret_node;
@@ -599,6 +645,9 @@ astree_node_t* parse_statement(token_page_t page, size_t* pos){
     }
     else if (page.tokens[*pos].type == TK_WHILE_WORD){
         return parse_while_statement(page, pos);
+    }
+    else if (page.tokens[*pos].type == TK_FOR_WORD){
+        return parse_for_statement(page, pos);
     }
     else if (page.tokens[*pos].type == TK_RETURN_WORD){
         return parse_return_statement(page, pos);

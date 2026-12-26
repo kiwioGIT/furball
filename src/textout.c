@@ -31,31 +31,37 @@ const char t_word_str_name[][_TYPE_WORD_COUNT] = {
 };
 
 const char *node_type_str_names[AST_NODE_TYPE_COUNT] = {
-    [AST_ERROR]                    = "AST_ERROR",
-    [AST_PROGRAM]                  = "AST_PROGRAM",
-    [AST_FUNCTION_DECL]            = "AST_FUNCTION_DECL",
-    [AST_FUNCTION_DECL_PARAM_PACK] = "AST_FUNCTION_DECL_PARAM_PACK",
-    [AST_IF_STATEMENT]             = "AST_IF_STATEMENT",
-    [AST_BLOCK]                    = "AST_BLOCK",
-    [AST_BINARY_OP]                = "AST_BINARY_OP",
-    [AST_PARAM]                    = "AST_PARAM",
-    [AST_IDENTIFIER]               = "AST_IDENTIFIER",
-    [AST_LITERAL]                  = "AST_LITERAL",
-    [AST_FUNCTION_CALL]            = "AST_FUNCTION_CALL",
-    [AST_FUNCTION_CALL_PARAM_PACK] = "AST_FUNCTION_CALL_PARAM_PACK",
-    [AST_VALUE_ASSIGN]             = "AST_VALUE_ASSIGN",
-    [AST_VAR_DECL]                 = "AST_VAR_DECL",
-    [AST_UNARY_OP]                 = "AST_UNARY_OP",
-    [AST_WHILE_STATEMENT]          = "AST_WHILE_STATEMENT",
-    [AST_RETURN_STATEMENT]         = "AST_RETURN_STATEMENT",
-    [AST_AS_NODE]                  = "AST_AS_NODE"
+    [AST_ERROR]                    = "ERROR",
+    [AST_PROGRAM]                  = "PROGRAM",
+    [AST_FUNCTION_DECL]            = "FUNCTION_DECL",
+    [AST_FUNCTION_DECL_PARAM_PACK] = "FUNCTION_DECL_PARAM_PACK",
+    [AST_IF_STATEMENT]             = "IF_STATEMENT",
+    [AST_BLOCK]                    = "BLOCK",
+    [AST_BINARY_OP]                = "BINARY_OP",
+    [AST_PARAM]                    = "PARAM",
+    [AST_IDENTIFIER]               = "IDENTIFIER",
+    [AST_LITERAL]                  = "LITERAL",
+    [AST_FUNCTION_CALL]            = "FUNCTION_CALL",
+    [AST_FUNCTION_CALL_PARAM_PACK] = "FUNCTION_CALL_PARAM_PACK",
+    [AST_VALUE_ASSIGN]             = "VALUE_ASSIGN",
+    [AST_VAR_DECL]                 = "VAR_DECL",
+    [AST_UNARY_OP]                 = "UNARY_OP",
+    [AST_WHILE_STATEMENT]          = "WHILE_STATEMENT",
+    [AST_FOR_STATEMENT]            = "FOR_STATEMENT",
+    [AST_RETURN_STATEMENT]         = "RETURN_STATEMENT",
+    [AST_ARRAY_LOOKUP]             = "ARRAY_LOOKUP",
+    [AST_TYPE]                     = "TYPE",
+    [AST_ARRAY_VALUE_BLOCK]        = "ARRAY_VALUE_BLOCK",
+    [AST_AS_NODE]                  = "AS_NODE",
+    [AST_BREAK_NODE]               = "BREAK_NODE",
+    [AST_CONTINUE_NODE]            = "CONTINUE_NODE"
 };
 
 
 
 void print_out_tree_impl(astree_node_t* tree, char* pref, int pref_end){
     printf("%s", pref);
-    printf("-----> ");
+    printf("---> ");
     print_node(tree);
     putchar('\n');
 
@@ -220,88 +226,63 @@ void print_node(astree_node_t* node){
         printf("NULL");
         return;
     }
+
+    const char* node_name = "UNKNOWN_NODE";
+    if ((unsigned)node->type < (unsigned)AST_NODE_TYPE_COUNT &&
+        node_type_str_names[node->type] != NULL){
+        node_name = node_type_str_names[node->type];
+    }
+
+    printf("%s", node_name);
+
     switch (node->type)
     {
     case AST_LITERAL:
-        {
         switch (node->node_type_specific.lit.literal_type)
         {
         case LIT_INT:
-            printf("LITERAL_INT->%lli", node->node_type_specific.lit.literal_value.int_value);
+            printf(" -> INT %lli", node->node_type_specific.lit.literal_value.int_value);
             break;
         case LIT_CHAR:
-            printf("LITERAL_CHAR->%c", node->node_type_specific.lit.literal_value.char_value);
+            printf(" -> CHAR '%c'", node->node_type_specific.lit.literal_value.char_value);
             break;
         case LIT_FLOAT:
-            printf("LITERAL_FLOAT->%f", node->node_type_specific.lit.literal_value.float_value);
+            printf(" -> FLOAT %f", node->node_type_specific.lit.literal_value.float_value);
             break;
         case LIT_STRING:
-            printf("LITERAL_STRING->%s", node->node_type_specific.lit.literal_value.string_value.data);
+            printf(" -> STRING \"%s\"", node->node_type_specific.lit.literal_value.string_value.data);
             break;
         default:
+            printf(" -> ERROR");
             break;
         }
-        
         break;
-        }
     case AST_IDENTIFIER:
-        printf("ID->%s", node->node_type_specific.id.name);
+        printf(" -> %s", node->node_type_specific.id.name);
         break;
     case AST_BINARY_OP:
-        printf("BIN_OP->");
+        printf(" -> ");
         print_op_type(node->node_type_specific.binary_op.op);
         break;
-    case AST_IF_STATEMENT:
-        printf("IF_WORD");
-        break;
-    case AST_VAR_DECL:
-        printf("VAR_DECL");
-        break;
-    case AST_VALUE_ASSIGN:
-        printf("VAL_ASSIGN");
-        break;
-    case AST_BLOCK:
-        printf("BLOCK");
-        break;
     case AST_UNARY_OP:
-        printf("UNARY->ID: %i", node->node_type_specific.unary.unary_type);
-        break;
-    case AST_FUNCTION_DECL_PARAM_PACK:
-        printf("PARAMETER_PACK");
-        break;
-    case AST_PARAM:
-        printf("PARAMETER");
-        break;
-    case AST_FUNCTION_CALL:
-        printf("FUNCTION_CALL");
-        break;
-    case AST_FUNCTION_CALL_PARAM_PACK:
-        printf("FUNCTION_CALL_PACK");
-        break;
-    case AST_PROGRAM:
-        printf("PROGRAM");
-        break;
-    case AST_FUNCTION_DECL:
-        printf("FUNCTION_DECL");
-        break;
-    case AST_RETURN_STATEMENT:
-        printf("RETURN_STATEMENT");
-        break;
-    case AST_AS_NODE:
-        printf("AS_NODE");
+        printf(" -> %i", node->node_type_specific.unary.unary_type);
         break;
     case AST_TYPE:
-        printf("TYPE->WORD_ID->%i", node->node_type_specific.type_node.type.word);
+        printf(" -> %s", t_word_str_name[node->node_type_specific.type_node.type.word]);
         break;
     default:
-        printf("UNNAMED_NODE->%i", node->type);
         break;
     }
-    printf(node->result_expression_type.word ? " ~ %s" : "",  t_word_str_name[node->result_expression_type.word]);
-    if (node->result_expression_type.word == T_PTR || node->result_expression_type.word == T_ARRAY){
-        printf("-> %s", t_word_str_name[node->result_expression_type.ptr_target->word]);
-    }
 
+    if (node->result_expression_type.word != T_ERROR){
+        printf(" ~ %s", t_word_str_name[node->result_expression_type.word]);
+
+        if ((node->result_expression_type.word == T_PTR ||
+             node->result_expression_type.word == T_ARRAY) &&
+            node->result_expression_type.ptr_target != NULL){
+            printf(" -> %s", t_word_str_name[node->result_expression_type.ptr_target->word]);
+        }
+    }
 }
 
 st_string_t token_to_str(token_t tk){
