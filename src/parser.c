@@ -24,6 +24,7 @@ astree_node_t* create_node(astree_node_type_t type, text_location_t location){
     node->text_location = location;
     node->nodes = NULL;
     node->map_list = NULL;
+    node->is_l_side = false;
     memset(&node->node_type_specific, 0, sizeof(node_specifics_t));
     if (node->node_count > 0){
         node->nodes = (astree_node_t**)malloc(sizeof(astree_node_t*) * node->node_count);
@@ -74,7 +75,7 @@ astree_node_t* create_literal(literal_type_t lit_type, void* value, text_locatio
         break;
     case LIT_STRING:
         node->node_type_specific.lit.literal_value.string_value = dyn_str_duplicate(*(dyn_string_t*)value);
-        node->node_type_specific.lit.type_word = T_CHAR;
+        node->node_type_specific.lit.type_word = T_ARRAY;
         break;
     default:
         break;
@@ -85,6 +86,8 @@ astree_node_t* create_literal(literal_type_t lit_type, void* value, text_locatio
 astree_node_t* parse_expression(token_page_t page, size_t* pos);
 
 astree_node_t* parse_statement(token_page_t page, size_t* pos);
+
+astree_node_t* parse_array_value_block(token_page_t page, size_t* pos);
 
 token_t parse_eat(token_page_t page, size_t* pos, token_type_t tk_type){
     if (tk_type == TK_NO_TOKEN){
@@ -187,9 +190,9 @@ astree_node_t* parse_call(token_page_t page, size_t* pos){
 
 astree_node_t* parse_type(token_page_t page, size_t* pos){
     astree_node_t* type_node = create_node(AST_TYPE, page.tokens[*pos].text_location);
-
+    
     type_t res_type = type_empty();
-
+    
     if (page.tokens[*pos].type == TK_MUT_WORD){
         parse_eat(page, pos, TK_MUT_WORD);
         res_type.is_mutable = true;
@@ -208,6 +211,24 @@ astree_node_t* parse_type(token_page_t page, size_t* pos){
     else {
         token_t tk = parse_eat(page, pos, TK_TYPE_WORD);
         res_type.word = tk.value.type_word;
+
+        if (page.tokens[*pos].type == TK_SQUARE_OPEN){
+            parse_eat(page, pos, TK_SQUARE_OPEN);
+
+            size_t size = 0;
+
+            if (page.tokens[*pos].type == TK_INT_LITERAL){
+                size = parse_eat(page, pos, TK_INT_LITERAL).value.i;
+            }
+            parse_eat(page, pos, TK_SQUARE_CLOSE);
+            type_t* a_type = (type_t*)malloc(sizeof(type_t));
+            *a_type = res_type;
+            
+            res_type.array_size = size;
+            res_type.word = T_ARRAY;
+            res_type.is_mutable = true;
+            res_type.ptr_target = a_type;
+        }
     }
     
 
@@ -228,9 +249,14 @@ astree_node_t* parse_id(token_page_t page, size_t* pos){
     }
 }
 
+
+
 astree_node_t* parse_primary(token_page_t page, size_t* pos){
     if (page.tokens[*pos].type == TK_IDENTIFIER){
         return parse_id(page, pos);
+    }
+    else if (page.tokens[*pos].type == TK_SQUARE_OPEN){
+        return parse_array_value_block(page, pos);
     }
     else if (page.tokens[*pos].type == TK_INT_LITERAL){
         token_t lit_tk = parse_eat(page, pos, TK_INT_LITERAL);
@@ -276,12 +302,37 @@ astree_node_t* parse_preprimary(token_page_t page, size_t* pos){
     astree_node_t* prim = parse_primary(page, pos);
     if (page.tokens[*pos].type == TK_ARROW){
         token_t ar_tk = parse_eat(page, pos, TK_ARROW);
-        astree_node_t* node = create_node(AST_UNARY_OP, ar_tk.text_location);
-        node->nodes[0] = prim;
-        node->node_type_specific.unary.unary_type = UN_DEREFERNECE;
-        return node;
+        if (page.tokens[*pos].type == TK_SQUARE_OPEN){
+            token_t sq_tk = parse_eat(page, pos, TK_SQUARE_OPEN);
+            astree_node_t* deref_node = create_node(AST_UNARY_OP, ar_tk.text_location);
+            deref_node->node_type_specific.unary.unary_type = UN_DEREFERNECE;
+            astree_node_t* bin_node = create_node(AST_BINARY_OP, ar_tk.text_location);
+            deref_node->nodes[0] = bin_node;
+            bin_node->nodes[AST_BINARY_OP_CHILD_LEFT] = prim;
+            bin_node->nodes[AST_BINARY_OP_CHILD_RIGHT] = parse_expression(page, pos);
+            parse_eat(page, pos, TK_SQUARE_CLOSE);
+            return deref_node;
+        }
+        else{ 
+            astree_node_t* node = create_node(AST_UNARY_OP, ar_tk.text_location);
+            node->nodes[0] = prim;
+            node->node_type_specific.unary.unary_type = UN_DEREFERNECE;
+            return node;
+        }
     }
-    return prim;
+    else if (page.tokens[*pos].type == TK_SQUARE_OPEN){
+        token_t sq_tk = parse_eat(page, pos, TK_SQUARE_OPEN);
+
+        astree_node_t* nd = create_node(AST_ARRAY_LOOKUP, sq_tk.text_location);
+        nd->nodes[AST_ARRAY_LOOKUP_CHILD_PRIMARY] = prim;
+        nd->nodes[AST_ARRAY_LOOKUP_CHILD_IDX] = parse_expression(page, pos);
+        
+        parse_eat(page, pos, TK_SQUARE_CLOSE);
+        return nd;
+    }
+    else{
+        return prim;
+    }
 }
 
 astree_node_t* parse_factor(token_page_t page, size_t* pos){
@@ -373,7 +424,6 @@ astree_node_t* parse_expression(token_page_t page, size_t* pos){
 
 astree_node_t* parse_parameter(token_page_t page, size_t* pos){
 
-
     astree_node_t* node = create_node(AST_PARAM, page.tokens[*pos].text_location);
 
     node->nodes[AST_PARAM_CHILD_TYPE_WORD] = parse_type(page, pos);
@@ -396,10 +446,13 @@ astree_node_t* parse_block(token_page_t page, size_t* pos){
 
 astree_node_t* parse_param_pack(token_page_t page, size_t* pos){
     return parse_pack_like(page, pos, TK_BRACKET_OPEN, TK_BRACKET_CLOSE, TK_COMMA, AST_FUNCTION_DECL_PARAM_PACK,
-        parse_parameter, (token_type_t[]){TK_TYPE_WORD}, 1);
+        parse_parameter, TYPE_FIRST, TYPE_FIST_COUNT);
 }
 
-
+astree_node_t* parse_array_value_block(token_page_t page, size_t* pos){
+    return parse_pack_like(page, pos, TK_SQUARE_OPEN, TK_SQUARE_CLOSE, TK_COMMA, AST_ARRAY_VALUE_BLOCK,
+        parse_expression, EXPRESSION_FIRST, sizeof(EXPRESSION_FIRST));
+}
 
 astree_node_t* parse_var_declaration(token_page_t page, size_t* pos){
 
@@ -414,7 +467,14 @@ astree_node_t* parse_var_declaration(token_page_t page, size_t* pos){
     v->nodes[1] = create_node(AST_IDENTIFIER, id_tk.text_location);
     strcpy(v->nodes[1]->node_type_specific.id.name, id_tk.value.s.data);
 
+    if (page.tokens[*pos].type == TK_STATEMENT_END){
+        parse_eat(page, pos, TK_STATEMENT_END);
+        v->nodes[2] = create_node(AST_ERROR, id_tk.text_location);
+        return v;
+    }
+
     parse_eat(page, pos, TK_VALUE_ASSIGN);
+
     v->nodes[2] = parse_expression(page, pos);
     parse_eat(page, pos, TK_STATEMENT_END);
 
@@ -425,11 +485,10 @@ astree_node_t* parse_var_declaration(token_page_t page, size_t* pos){
 
 
 astree_node_t* parse_assign(token_page_t page, size_t* pos){
-    token_t id_tk = parse_eat(page, pos, TK_IDENTIFIER);
-    astree_node_t* v = create_node(AST_VALUE_ASSIGN, id_tk.text_location);
+    astree_node_t* v = create_node(AST_VALUE_ASSIGN, page.tokens[*pos].text_location);
 
-    v->nodes[0] = node_from_id_token(id_tk);
-
+    v->nodes[0] = parse_expression(page, pos);
+    v->nodes[0]->is_l_side = true;
     parse_eat(page, pos, TK_VALUE_ASSIGN);
     v->nodes[1] = parse_expression(page, pos);
     parse_eat(page, pos, TK_STATEMENT_END);
@@ -442,11 +501,11 @@ astree_node_t* parse_assign_or_call(token_page_t page, size_t* pos){
         parse_eat(page, pos, TK_STATEMENT_END);
         return call;
     }
-    else if (page.tokens[*pos + 1].type == TK_VALUE_ASSIGN){
+    else {
         return parse_assign(page, pos);
     }
 
-    print_located_error_msg(page.tokens[*pos].text_location, ERROR_HEADLINE, "Could not decipher");
+    print_located_error_msg(page.tokens[*pos].text_location, ERROR_HEADLINE, "Could not decipher assign or call");
 
     return NULL;
 }
@@ -535,7 +594,7 @@ astree_node_t* parse_statement(token_page_t page, size_t* pos){
     else if (page.tokens[*pos].type == TK_IF_WORD){
         return parse_if_statement(page, pos);
     }
-    else if (page.tokens[*pos].type == TK_IDENTIFIER){
+    else if (token_type_belongs_to(page.tokens[*pos].type, EXPRESSION_FIRST, EXPRESSION_FIRST_COUNT)){
         return parse_assign_or_call(page, pos);
     }
     else if (page.tokens[*pos].type == TK_WHILE_WORD){
@@ -561,6 +620,8 @@ astree_node_t* parse_statement(token_page_t page, size_t* pos){
 
 
 astree_node_t* parse_function(token_page_t page, size_t* pos){
+
+
     token_t fn_tk = parse_eat(page, pos, TK_FUNCTION_WORD);
 
     astree_node_t* node = create_node(AST_FUNCTION_DECL, fn_tk.text_location);
@@ -592,9 +653,15 @@ astree_node_t* parse_function(token_page_t page, size_t* pos){
 astree_node_t* parse_top_level(token_page_t page, size_t* pos){
     astree_node_t* node = NULL;
     bool mark_external = false;
+    bool mark_variadic = false;
     if (page.tokens[*pos].type == TK_EXTERNAL_WORD){
         parse_eat(page, pos, TK_EXTERNAL_WORD);
         mark_external = true;
+    }
+
+    if (page.tokens[*pos].type == TK_CVARIADIC_WORD){
+        parse_eat(page, pos, TK_CVARIADIC_WORD);
+        mark_variadic = true;
     }
 
     if (page.tokens[*pos].type == TK_TYPE_WORD){
@@ -602,9 +669,9 @@ astree_node_t* parse_top_level(token_page_t page, size_t* pos){
     }
     else if (page.tokens[*pos].type == TK_FUNCTION_WORD){
         
-        node =  parse_function(page, pos);
+        node = parse_function(page, pos);
         node->node_type_specific.func_decl.is_external = mark_external;
-        //node->node_type_specific.func_decl.is_external = mark_external;
+        node->node_type_specific.func_decl.is_cvariadic = mark_variadic;
     }
     else {
         print_located_error_msg(page.tokens[*pos].text_location, UNEXPECTED_ERROR_HEADLINE, "Unexpected top level statement start: %s, means token is accepted as FIRST(TopLevel) but top level parsing function cant handle it", token_to_str(page.tokens[*pos]).data);

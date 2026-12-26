@@ -11,12 +11,21 @@ const char t_word_str_name[][_TYPE_WORD_COUNT] = {
     [T_I8]          = "i8",
     [T_I16]         = "i16",
     [T_I32]         = "i32",
-    [T_I64]         = "i64",
+    [T_I64]         = "i64",    
     
     [T_F32]         = "f32",
     [T_F64]         = "f64",
 
+    [T_UI8]          = "u8",
+    [T_UI16]         = "u16",
+    [T_UI32]         = "u32",
+    [T_UI64]         = "u64",    
+    
     [T_BOOL]        = "bool",
+
+    [T_PTR]         = "ptr",
+
+    [T_ARRAY]       = "ARRAY",
 
     [T_FUNCTION]    = "fn",
 };
@@ -255,7 +264,7 @@ void print_node(astree_node_t* node){
         printf("BLOCK");
         break;
     case AST_UNARY_OP:
-        printf("UNARY");
+        printf("UNARY->ID: %i", node->node_type_specific.unary.unary_type);
         break;
     case AST_FUNCTION_DECL_PARAM_PACK:
         printf("PARAMETER_PACK");
@@ -288,6 +297,11 @@ void print_node(astree_node_t* node){
         printf("UNNAMED_NODE->%i", node->type);
         break;
     }
+    printf(node->result_expression_type.word ? " ~ %s" : "",  t_word_str_name[node->result_expression_type.word]);
+    if (node->result_expression_type.word == T_PTR || node->result_expression_type.word == T_ARRAY){
+        printf("-> %s", t_word_str_name[node->result_expression_type.ptr_target->word]);
+    }
+
 }
 
 st_string_t token_to_str(token_t tk){

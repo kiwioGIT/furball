@@ -1,4 +1,5 @@
 #include "hashmap.h"
+#include <stdarg.h>
 
 ex_str_t ex_str_create(void){
     ex_str_t s;
@@ -37,6 +38,17 @@ void ex_str_add(ex_str_t* ex_str,  const char* str){
         ++str;
     }
 }
+
+void ex_str_addf(ex_str_t* ex_str,  const char* format, ...){
+    char str[200] = {0};
+    va_list args;
+    va_start(args, format);
+    vsprintf(str, format, args);
+    va_end(args);
+
+    ex_str_add(ex_str, str);
+}
+
 
 type_tuple_t type_tuple_single(type_t type){
     return (type_tuple_t){.type = type, .next = NULL};

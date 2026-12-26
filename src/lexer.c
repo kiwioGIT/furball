@@ -44,11 +44,13 @@ static const keyword_entry_t keywords_tokens[] = {
     { "bool",     { .type = TK_TYPE_WORD, .value = { .type_word = T_BOOL } } },
     { "void",     { .type = TK_TYPE_WORD, .value = { .type_word = T_VOID } } },
 
+    { "cvariadic",{ .type = TK_TYPE_WORD, .value = { .type_word = T_CVARIADIC}}},
+
     { "break",    { .type = TK_BREAK_WORD}},
-    { "continue",    { .type = TK_CONTINUE_WORD}},
+    { "continue", { .type = TK_CONTINUE_WORD}},
 
     { "mut",      { .type = TK_MUT_WORD}},
-    { "const",      { .type = TK_CONST_WORD}},
+    { "const",    { .type = TK_CONST_WORD}},
 
 
     { "external", { .type = TK_EXTERNAL_WORD, .value = { .type_word = T_CHAR } } },
@@ -97,7 +99,9 @@ static const char operator_first_chars[] = {
     X('{', TK_BLOCK_OPEN) \
     X('}', TK_BLOCK_CLOSE) \
     X(';', TK_STATEMENT_END) \
-    X(',', TK_COMMA)
+    X(',', TK_COMMA) \
+    X('[', TK_SQUARE_OPEN) \
+    X(']', TK_SQUARE_CLOSE)
 
 #define X(symbol, type) {symbol, type},
 static const atomic_token_entry_t atomic_chars_tokens[] = {
@@ -502,6 +506,7 @@ token_page_t tokenize(char* filepath){
         } 
 
         if (!*i_str){break;}
+        if (i_str[0] == '/' && i_str[1] == '/'){while(i_str[0] && i_str[0] != '\n'){++i_str;}}
         char* token_text_start = i_str;
         token_t new_token = (token_t){.type = TK_ERROR};
         if      (try_read_atomic        (&i_str, &page, &new_token));

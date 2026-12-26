@@ -36,7 +36,11 @@ typedef enum {
     AST_FOR_STATEMENT,
     AST_RETURN_STATEMENT,
 
+    AST_ARRAY_LOOKUP,
+
     AST_TYPE,
+
+    AST_ARRAY_VALUE_BLOCK,
 
     AST_AS_NODE,
     AST_BREAK_NODE,
@@ -68,7 +72,9 @@ static const short type_to_node_count[AST_NODE_TYPE_COUNT] = {
     [AST_RETURN_STATEMENT] = 1,
     [AST_AS_NODE] = 2,
     [AST_BREAK_NODE] = 0,
-    [AST_CONTINUE_NODE] = 0
+    [AST_CONTINUE_NODE] = 0,
+    [AST_ARRAY_LOOKUP] = 2,
+    [AST_ARRAY_VALUE_BLOCK] = 0,
 };
 
 _Static_assert(sizeof(type_to_node_count) / sizeof(type_to_node_count[0]) == AST_NODE_TYPE_COUNT, "type_to_node_count lookup table has incorrect size");
@@ -154,6 +160,7 @@ typedef struct {
 typedef struct {
     bool is_external;
     bool is_forward_declare;
+    bool is_cvariadic;
 } astree_node_type_function_decl_t;
 
 typedef union literal_value {
@@ -221,6 +228,8 @@ typedef struct astree_node {
 
     text_location_t text_location;
 
+    bool is_l_side;
+
 } astree_node_t;
 
 
@@ -257,7 +266,10 @@ typedef struct astree_node {
 #define AST_AS_NODE_CHILD_INNER_PRIMARY 0
 #define AST_AS_NODE_CHILD_RESULT_TYPE 1
 
+#define AST_ARRAY_LOOKUP_CHILD_PRIMARY 0
+#define AST_ARRAY_LOOKUP_CHILD_IDX 1
 
+astree_node_t* create_node(astree_node_type_t type, text_location_t location);
 astree_node_t* parse_page(token_page_t page);
 void free_astree(astree_node_t* node);
 
@@ -270,7 +282,10 @@ static const token_type_t EXPRESSION_FIRST[] = {
     TK_CHAR_LITERAL,
     TK_STRING_LITERAL,
     TK_ARROW,
+    TK_BRACKET_OPEN,
 }; 
+
+#define EXPRESSION_FIRST_COUNT sizeof(EXPRESSION_FIRST) / sizeof(EXPRESSION_FIRST[0])
 
 static const token_type_t STATEMENT_FIRST[] = {
     TK_IDENTIFIER,
@@ -286,6 +301,7 @@ static const token_type_t STATEMENT_FIRST[] = {
     TK_MUT_WORD,
     TK_CONST_WORD,
     TK_ARROW,
+    TK_BRACKET_OPEN,
 };
 
 static const token_type_t TYPE_FIRST[] = {

@@ -43,6 +43,9 @@ typedef enum {
     TK_BLOCK_OPEN,
     TK_BLOCK_CLOSE,
 
+    TK_SQUARE_OPEN,
+    TK_SQUARE_CLOSE,
+
     TK_STATEMENT_END,
 
     TK_IF_WORD,
@@ -76,6 +79,8 @@ typedef enum {
     TK_END_OF_FILE,
 
     TK_CONST_WORD,
+
+    TK_CVARIADIC_WORD,
 
     token_type_count
 } token_type_t;

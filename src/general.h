@@ -3,6 +3,7 @@
 #include "trash.h"
 
 #include <stdbool.h>
+#include <stdlib.h> 
 
 typedef enum type_word_type {
     T_ERROR,
@@ -30,9 +31,16 @@ typedef enum type_word_type {
 
     T_FUNCTION,
     T_PTR,
+    T_ARRAY,
+
+    T_CVARIADIC,
+    T_ANY,
 
     _TYPE_WORD_COUNT
 } type_word_type_t;
+
+
+
 
 static const int UNSIGNED_TYPE_WORDS[] = {T_UI8, T_UI16, T_UI32, T_UI64};
 
@@ -41,6 +49,7 @@ static const int UNSIGNED_TYPE_WORDS_COUNT = sizeof(UNSIGNED_TYPE_WORDS) / sizeo
 typedef struct type{
     type_word_type_t word;
     struct type* ptr_target;
+    size_t array_size;
     bool is_mutable;
     bool nullable;
 } type_t;
@@ -62,6 +71,17 @@ inline bool is_type_equal(type_t t1, type_t t2){
     t1.nullable == t2.nullable; 
 }
 
+static type_t type_deep_copy(type_t t){
+    type_t out = t;
+
+    if (t.word == T_ARRAY ||t.word == T_PTR){
+        out.ptr_target = (type_t*)malloc(sizeof(type_t));
+        *out.ptr_target = type_deep_copy(*t.ptr_target);        
+    }
+
+    return out;
+}
+
 inline bool is_in(int value, const int* arr, const size_t arr_size){
     for (size_t i = 0; i < arr_size; ++i){
         if (arr[i] == value){
@@ -69,6 +89,20 @@ inline bool is_in(int value, const int* arr, const size_t arr_size){
         }
     }
     return false;
+}
+
+inline bool is_int_type(type_word_type_t t_word){
+    return 
+    t_word == T_I8 ||
+    t_word == T_I16 ||
+    t_word == T_I32 ||
+    t_word == T_I64 ||
+    
+    t_word == T_UI8 ||
+    t_word == T_UI16 ||
+    t_word == T_UI32 ||
+    t_word == T_UI64 ||
+    t_word == T_UNKNOWN_NUMERIC;
 }
 
 #endif

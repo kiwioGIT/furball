@@ -1,0 +1,47 @@
+{
+  "New Name": {
+    "build": [],
+    "build_types": [],
+    "clean": [],
+    "config": {
+      "clear_sys_env": false,
+      "strip_ansi_codes": false
+    },
+    "os": [],
+    "output_parser": {
+      "config": {
+        "relative_file_paths": true
+      }
+    }
+  },
+  "www1": {
+    "build": [
+      {
+        "args": "",
+        "command": "./build-run-test-windows.ps1",
+        "working_dir": "."
+      }
+    ],
+    "build_types": [],
+    "clean": [
+      {
+        "args": "",
+        "command": "",
+        "working_dir": ""
+      }
+    ],
+    "config": {
+      "clear_sys_env": false,
+      "strip_ansi_codes": false
+    },
+    "os": [
+      "windows"
+    ],
+    "output_parser": {
+      "config": {
+        "preset": "generic",
+        "relative_file_paths": true
+      }
+    }
+  }
+}

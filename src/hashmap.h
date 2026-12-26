@@ -56,5 +56,6 @@ void initializeHashMap(struct hashMap* mp);
 
 type_tuple_t type_tuple_single(type_t type);
 void type_tuple_append(type_tuple_t* tuple, type_t type);
+void ex_str_addf(ex_str_t* ex_str,  const char* format, ...);
 
 #endif

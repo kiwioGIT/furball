@@ -19,7 +19,7 @@
 int main(int argc, char** argv){
 
     char* filepath = argv[1];
-
+    printf("EYO?\n");
     if (argc < 2) {
         fprintf(stderr, "usage: %s <file> [-l] [-p]\n", argv[0]);
         return 1;
@@ -30,9 +30,10 @@ int main(int argc, char** argv){
     bool do_print_lexer_out = false;
     bool do_print_parser_out = false;
     bool force_compile = false;
+    bool do_optimize = false;
     optind = 2;
     int opt;
-    while ((opt = getopt(argc, argv, "lpo:f")) != -1) {
+    while ((opt = getopt(argc, argv, "lpo:fO")) != -1) {
         switch (opt) {
         case 'l':
             do_print_lexer_out = true;
@@ -45,6 +46,9 @@ int main(int argc, char** argv){
             break;
         case 'f':
             force_compile = true;
+            break;
+        case 'O':
+            do_optimize = true;
             break;
         default:
             break;
@@ -87,10 +91,13 @@ int main(int argc, char** argv){
     
 
     astree_node_t* s_tree = parse_page(page);
-    if (do_print_parser_out) {print_out_tree(s_tree);}
 
     TRASH* anal_trash = trash_create();
     bool success = analyze(s_tree, anal_trash);
+
+    if (do_print_parser_out) {print_out_tree(s_tree);}
+
+    
     
     if (success){
     }
@@ -108,10 +115,18 @@ int main(int argc, char** argv){
         sprintf(g_str, "%s.ll", out_file);
         gen(s_tree, g_str);
 
-        char s_str[100] = {0};
-        sprintf(s_str, "clang -Wno-override-module %s -o %s -O2 ", g_str, out_file);
+        ex_str_t comp_comnd = ex_str_create();
+        
+        ex_str_addf(&comp_comnd, "clang -Wno-override-module %s -o %s", g_str, out_file);
+        
+        if (!do_optimize){
+            ex_str_add(&comp_comnd, " -O0");
+        }
+        else{
+            ex_str_add(&comp_comnd, " -O3");
+        }
 
-        int r = system(s_str);
+        int r = system(comp_comnd.data);
     }
 
     trash_destroy(anal_trash);

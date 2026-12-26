@@ -4,6 +4,9 @@ int gLastUID = 0;
 
 static TRASH* anal_trash = NULL;
 
+#define UNSUC_ERROR_RES (anal_result_t){.result_type.word = T_ERROR, .success = false}
+#define SUC_ERROR_RES (anal_result_t){.result_type.word = T_ERROR, .success = true}
+
 ex_str_t get_unique_name(char* prefix){
     ex_str_t str = ex_str_create();
     char tmp[200];
@@ -81,16 +84,27 @@ bool is_t_word_numeric(type_word_type_t t_w){
     ;
 }
 
+
 void resolve_unknown_types(astree_node_t* node){
     for (size_t i = 0; i < node->node_count; ++i){
         if (node->nodes[i]->result_expression_type.word == T_UNKNOWN_NUMERIC) {
             if (is_t_word_numeric(node->result_expression_type.word)){
                 node->nodes[i]->result_expression_type.word = node->result_expression_type.word;
             }
+            else if (node->result_expression_type.word == T_ARRAY){
+                node->nodes[i]->result_expression_type.word = node->result_expression_type.ptr_target->word;
+            }
             else {
                 node->nodes[i]->result_expression_type.word = T_I32;
             }
         }
+        else if (node->nodes[i]->result_expression_type.word == T_ARRAY && node->nodes[i]->result_expression_type.ptr_target->word == T_UNKNOWN_NUMERIC){
+            if (node->result_expression_type.word == T_ARRAY){
+                node->nodes[i]->result_expression_type.ptr_target = node->result_expression_type.ptr_target;
+            }
+        }
+        
+            
         resolve_unknown_types(node->nodes[i]);
     }
 }
@@ -102,6 +116,12 @@ bool direct_conversion_possible(type_t from, type_t to){
 
 type_t get_bin_op_res_type(bin_op_type_t op, type_t left, type_t right){
     type_t t_source = left.word == T_UNKNOWN_NUMERIC ? right : left;
+    if (left.word == T_ARRAY){
+
+        type_t ret_t = left;
+        ret_t.is_mutable = false;
+        return ret_t;
+    }
     switch (op)
     {
     case OP_BIGGER:
@@ -123,10 +143,10 @@ type_t get_bin_op_res_type(bin_op_type_t op, type_t left, type_t right){
     case OP_MUL:
     case OP_SUB:
     {
-        type_t ret_t = type_empty();
-        ret_t.word = t_source.word;
+        type_t ret_t = left;
         ret_t.nullable = left.nullable || right.nullable;
-        return ret_t;
+        //return ret_t;
+        return left;
     }
     default:
         break;
@@ -134,7 +154,8 @@ type_t get_bin_op_res_type(bin_op_type_t op, type_t left, type_t right){
 }
 
 bool is_implicit_convertsion(type_t from, type_t to){
-    if (from.word == T_UNKNOWN_NUMERIC || to.word == T_UNKNOWN_NUMERIC) {return true;}
+    if (from.word == T_PTR) return true;
+    if (from.word == T_UNKNOWN_NUMERIC || to.word == T_UNKNOWN_NUMERIC || to.word == T_CVARIADIC) {return true;}
     return from.word == to.word;
 }
 
@@ -157,7 +178,7 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         else{
             text_location_t err_location = node->nodes[AST_BINARY_OP_CHILD_LEFT]->text_location;
             err_location.length = node->nodes[AST_BINARY_OP_CHILD_RIGHT]->text_location.in_line_pos - node->nodes[AST_BINARY_OP_CHILD_LEFT]->text_location.in_line_pos + node->nodes[AST_BINARY_OP_CHILD_RIGHT]->text_location.length;
-            print_located_error_msg(err_location, ERROR_HEADLINE, "Operands not matching");
+            print_located_error_msg(err_location, ERROR_HEADLINE, "Operands not matching, left %s, right: %s", t_word_str_name[left.result_type.word], t_word_str_name[right.result_type.word]);
         }
         if (left.success == true && right.success == true){
             res.success = true;
@@ -168,7 +189,7 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
     }
     case AST_VAR_DECL:{
         anal_result_t res = (anal_result_t){.result_type = T_ERROR, .success = false};
-        anal_result_t expr = analyze_node(node->nodes[AST_VAR_DECL_CHILD_EXPRESSION], list);
+        
         map_value_t map_val = list_wide_search(list, node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name);
 
         
@@ -176,8 +197,21 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         if (!map_is_no_value(map_val)){
             res.success = false;
             print_located_error_msg(node->text_location, ERROR_HEADLINE, REDEFINITION_ERROR_MSG, node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name);
+            return res;
         }
-        else if (!is_implicit_convertsion(node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_node.type, expr.result_type)) {
+
+        map_value_t mv = {.tuple = type_tuple_single(node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_node.type), .unique_name = get_unique_name(node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name)};
+        map_insert(list->map, node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name, mv);
+
+
+        if (node->nodes[AST_VAR_DECL_CHILD_EXPRESSION] == NULL || node->nodes[AST_VAR_DECL_CHILD_EXPRESSION]->type == AST_ERROR){
+            res.success = true;
+            return res;
+        }
+
+        anal_result_t expr = analyze_node(node->nodes[AST_VAR_DECL_CHILD_EXPRESSION], list);
+
+        if (!is_implicit_convertsion(node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_node.type, expr.result_type)) {
             res.success = false;
             print_located_error_msg(node->text_location, ERROR_HEADLINE, "Trying to assign a value of type: %s to a variable of type: %s", t_word_str_name[expr.result_type.word], t_word_str_name[node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_node.type.word]);
         }
@@ -185,13 +219,12 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
             res.success = true;
         }
 
-        node->result_expression_type = map_val.tuple.type;
+        node->result_expression_type = mv.tuple.type;
+        //node->nodes[AST_VAR_DECL_CHILD_EXPRESSION]->result_expression_type = mval.tuple.type;
         resolve_unknown_types(node);
+        
 
-
-        map_value_t mv = {.tuple = type_tuple_single(node->nodes[AST_VAR_DECL_CHILD_TYPE]->node_type_specific.type_node.type), .unique_name = get_unique_name(node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name)};
-        map_insert(list->map, node->nodes[AST_VAR_DECL_CHILD_ID]->node_type_specific.id.name, mv);
-
+        
         return res;
         break;
     }
@@ -199,19 +232,18 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         map_value_t v = list_wide_search(list, node->nodes[AST_VALUE_ASSIGN_CHILD_ID]->node_type_specific.id.name);
 
         anal_result_t res = (anal_result_t){.result_type = T_ERROR, .success = true};
+        
         anal_result_t expr = analyze_node(node->nodes[AST_VALUE_ASSIGN_CHILD_EXPRESSION], list);
 
         node->result_expression_type = expr.result_type;
         
-        if (map_is_no_value(v)){
-            res.success = false;
-            print_located_error_msg(node->text_location, ERROR_HEADLINE, NOT_DECLARED_ERROR_MSG, node->nodes[AST_VALUE_ASSIGN_CHILD_ID]->node_type_specific.id.name);
-        }
-        if (!is_implicit_convertsion(v.tuple.type, expr.result_type)){
+        anal_result_t ar = analyze_node(node->nodes[AST_VALUE_ASSIGN_CHILD_ID], list);
+        
+        if (!is_implicit_convertsion(ar.result_type, expr.result_type)){
             res.success = false;
             print_located_error_msg(node->text_location, ERROR_HEADLINE, "Trying to assign a value of type: %s to a variable of type: %s", t_word_str_name[expr.result_type.word], t_word_str_name[v.tuple.type.word]);
         }
-        if (!v.tuple.type.is_mutable){
+        if (!ar.result_type.is_mutable){
             res.success = false;
             print_located_error_msg(node->text_location, ERROR_HEADLINE, "Trying to assing a value to a imutable variable");
         }
@@ -311,7 +343,9 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         case UN_ADDRESS_OF:
         {
             type_t r_t = type_simple(T_PTR);
-            r_t.ptr_target = &inside_expr.result_type;
+            
+            r_t.ptr_target = (type_t*)malloc(sizeof(type_t));//&inside_expr.result_type;
+            *r_t.ptr_target = inside_expr.result_type;
             node->result_expression_type = r_t;
 
             if (node->nodes[0]->type != AST_IDENTIFIER){
@@ -331,6 +365,7 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
             return (anal_result_t){.success = inside_expr.success, .result_type = node->result_expression_type};
             break;
         }
+
         default:
             break;
         }
@@ -370,6 +405,17 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         return res;
         break;
     }
+    case AST_ARRAY_VALUE_BLOCK:{
+        for (size_t i = 0; i < node->node_count; ++i){
+            analyze_node(node->nodes[i], list);
+        }
+        node->result_expression_type = type_simple(T_ARRAY);
+        node->result_expression_type.array_size = node->node_count;
+        node->result_expression_type.ptr_target = &node->nodes[0]->result_expression_type;
+
+        return (anal_result_t){.result_type = node->result_expression_type, .success= true};
+        break;
+    }
     case AST_FUNCTION_CALL:{
         anal_result_t res = (anal_result_t){.result_type = T_ERROR, .success = true};
         
@@ -392,14 +438,21 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         
         
         for (int i = 0; i < pack->node_count; ++i){
+            anal_result_t r = analyze_node(pack->nodes[i], list);
+            if (current_type->type.word == T_CVARIADIC){
+                res.success = res.success && r.success;
+                continue;
+            }
             current_type = current_type->next;
+
+            
             if (current_type == NULL){
                 print_located_error_msg(pack->nodes[i]->text_location, ERROR_HEADLINE, "Unexpected argument -> Number of arguments not matching");
                 res.success = false;
                 break;
             }
 
-            anal_result_t r = analyze_node(pack->nodes[i], list);
+            
 
             if (!is_implicit_convertsion(r.result_type, current_type->type)){
                 print_located_error_msg(pack->nodes[i]->text_location, ERROR_HEADLINE, "Argument not matching, Expected: %s, but recived: %s", t_word_str_name[current_type->type.word], t_word_str_name[r.result_type.word]);
@@ -434,13 +487,35 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         const type_t f_type = search_back->nodes[AST_FUNCTION_DECL_CHILD_TYPE_WORD]->node_type_specific.type_node.type;
         node->result_expression_type = f_type;
         if (!is_implicit_convertsion(expr_res.result_type, f_type)){
-            print_located_error_msg(node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR]->text_location,ERROR_HEADLINE, "Retrun expression not matching functions type, Expected: %s, but recived: %s", t_word_str_name[f_type.word], t_word_str_name[expr_res.result_type.word]);
+            print_located_error_msg(node->nodes[AST_RETURN_STATEMENT_CHILD_EXPR]->text_location, ERROR_HEADLINE, "Retrun expression not matching functions type, Expected: %s, but recived: %s", t_word_str_name[f_type.word], t_word_str_name[expr_res.result_type.word]);
             res.success = false;
             return res;
         }
 
+        resolve_unknown_types(node);
+
         return res;
         break;
+    }
+    case AST_ARRAY_LOOKUP:
+    {
+        anal_result_t res = (anal_result_t){.result_type = T_ERROR, .success = true};
+        anal_result_t r_prim = analyze_node(node->nodes[AST_ARRAY_LOOKUP_CHILD_PRIMARY], list);
+        anal_result_t r_idx = analyze_node(node->nodes[AST_ARRAY_LOOKUP_CHILD_IDX], list);
+
+        if (!is_int_type(r_idx.result_type.word)){
+            print_located_error_msg(node->nodes[AST_ARRAY_LOOKUP_CHILD_IDX]->text_location, ERROR_HEADLINE, "Not an aray index, integer type expected");
+            return UNSUC_ERROR_RES;
+        }
+
+        if (r_prim.result_type.word != T_ARRAY){
+            print_located_error_msg(node->nodes[AST_ARRAY_LOOKUP_CHILD_PRIMARY]->text_location, ERROR_HEADLINE, "");
+            return UNSUC_ERROR_RES;
+        }
+
+        node->result_expression_type = *r_prim.result_type.ptr_target;
+
+        return (anal_result_t){.result_type = node->result_expression_type, .success = true};
     }
     case AST_ERROR:
     {
@@ -501,6 +576,7 @@ bool analyze(astree_node_t* s, TRASH* t){
     anal_trash = t;
     map_list_t* ml = map_list_create();
     anal_result_t res = analyze_node(s, ml);
+
     resolve_unknown_types(s);
     printf("ANALYZED!\n");
     return res.success == true;
