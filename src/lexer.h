@@ -117,6 +117,7 @@ typedef struct token {
 typedef struct token_page {
     token_t* tokens;
     int size;
+    int capacity;
 } token_page_t;
 
 

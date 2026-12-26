@@ -80,7 +80,9 @@ bool is_t_word_numeric(type_word_type_t t_w){
     t_w == T_UI8 ||
     t_w == T_UI16 ||
     t_w == T_UI32 ||
-    t_w == T_UI64
+    t_w == T_UI64 ||
+    t_w == T_F32 ||
+    t_w == T_F64
     ;
 }
 
@@ -93,6 +95,9 @@ void resolve_unknown_types(astree_node_t* node){
             }
             else if (node->result_expression_type.word == T_ARRAY){
                 node->nodes[i]->result_expression_type.word = node->result_expression_type.ptr_target->word;
+            }
+            else if (node->nodes[i]->type == AST_LITERAL && node->nodes[i]->node_type_specific.lit.literal_type == LIT_FLOAT){
+                node->nodes[i]->result_expression_type.word = T_F64;
             }
             else {
                 node->nodes[i]->result_expression_type.word = T_I32;
@@ -143,10 +148,9 @@ type_t get_bin_op_res_type(bin_op_type_t op, type_t left, type_t right){
     case OP_MUL:
     case OP_SUB:
     {
-        type_t ret_t = left;
+        type_t ret_t = t_source;
         ret_t.nullable = left.nullable || right.nullable;
-        //return ret_t;
-        return left;
+        return ret_t;
     }
     default:
         break;
@@ -156,6 +160,9 @@ type_t get_bin_op_res_type(bin_op_type_t op, type_t left, type_t right){
 bool is_implicit_convertsion(type_t from, type_t to){
     if (from.word == T_PTR) return true;
     if (from.word == T_UNKNOWN_NUMERIC || to.word == T_UNKNOWN_NUMERIC || to.word == T_CVARIADIC) {return true;}
+    if ((from.word == T_PTR || from.word == T_ARRAY) && (to.word == T_PTR || to.word == T_ARRAY)){
+        return is_implicit_convertsion(*from.ptr_target, *to.ptr_target);
+    }
     return from.word == to.word;
 }
 
@@ -245,10 +252,9 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         anal_result_t res = (anal_result_t){.result_type = T_ERROR, .success = true};
         
         anal_result_t expr = analyze_node(node->nodes[AST_VALUE_ASSIGN_CHILD_EXPRESSION], list);
-
-        node->result_expression_type = expr.result_type;
         
         anal_result_t ar = analyze_node(node->nodes[AST_VALUE_ASSIGN_CHILD_ID], list);
+        node->result_expression_type = ar.result_type;
         
         
         if (!is_implicit_convertsion(ar.result_type, expr.result_type)){
@@ -447,6 +453,7 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         astree_node_t* pack = node->nodes[AST_FUNCTION_CALL_CHILD_PARAM_PACK];
         type_tuple_t* current_type = mv.tuple.next;
         res.result_type = current_type->type;
+        node->result_expression_type = res.result_type;
         
         
         for (int i = 0; i < pack->node_count; ++i){
@@ -472,9 +479,14 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
                 break;
             }
 
+            if (pack->nodes[i]->result_expression_type.word == T_UNKNOWN_NUMERIC){
+                pack->nodes[i]->result_expression_type.word = current_type->type.word;
+            }
+            
+
             res.success = res.success && r.success && (is_implicit_convertsion(r.result_type, current_type->type));
         }
-        if (current_type->next != NULL){
+        if (current_type != NULL && current_type->next != NULL && current_type->next->type.word != T_CVARIADIC){
             print_located_error_msg(node->text_location, ERROR_HEADLINE, "Missing argument -> Number of arguments not matching");
             res.success = false;
         }
@@ -532,6 +544,10 @@ anal_result_t analyze_node(astree_node_t *node, map_list_t* list){
         anal_result_t res = (anal_result_t){.result_type = T_ERROR, .success = true};
         anal_result_t r_prim = analyze_node(node->nodes[AST_ARRAY_LOOKUP_CHILD_PRIMARY], list);
         anal_result_t r_idx = analyze_node(node->nodes[AST_ARRAY_LOOKUP_CHILD_IDX], list);
+
+        if (node->nodes[AST_ARRAY_LOOKUP_CHILD_IDX]->result_expression_type.word == T_UNKNOWN_NUMERIC){
+            node->nodes[AST_ARRAY_LOOKUP_CHILD_IDX]->result_expression_type.word = T_I32;
+        }
 
         if (!is_int_type(r_idx.result_type.word)){
             print_located_error_msg(node->nodes[AST_ARRAY_LOOKUP_CHILD_IDX]->text_location, ERROR_HEADLINE, "Not an aray index, integer type expected");

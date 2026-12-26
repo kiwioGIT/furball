@@ -283,6 +283,7 @@ static const token_type_t EXPRESSION_FIRST[] = {
     TK_STRING_LITERAL,
     TK_ARROW,
     TK_BRACKET_OPEN,
+    TK_SQUARE_OPEN,
 }; 
 
 #define EXPRESSION_FIRST_COUNT sizeof(EXPRESSION_FIRST) / sizeof(EXPRESSION_FIRST[0])

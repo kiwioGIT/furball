@@ -34,6 +34,23 @@ static const char bin_op_to_ir_unsigned[][30] = {
     [OP_NOT_EQUAL] = "icmp ne"
 };
 
+static const char bin_op_to_ir_float[][30] = {
+    [OP_ADD] = "fadd",
+    [OP_SUB] = "fsub",
+    [OP_MUL] = "fmul",
+    [OP_DIV] = "fdiv",
+    [OP_EQUAL] = "fcmp oeq",
+    [OP_BIGGER] = "fcmp ogt",
+    [OP_SMALLER] = "fcmp olt",
+    [OP_BIGGER_EQUAL] = "fcmp oge",
+    [OP_SMALLER_EQUAL] = "fcmp ole",
+    [OP_NOT_EQUAL] = "fcmp one"
+};
+
+bool is_float_type(type_word_type_t type_w){
+    return type_w == T_F32 || type_w == T_F64;
+}
+
 bool is_signed(type_word_type_t type_w){
     return !is_in(type_w, UNSIGNED_TYPE_WORDS, UNSIGNED_TYPE_WORDS_COUNT);
 }
@@ -63,8 +80,8 @@ static const char t_word_to_ir[][_TYPE_WORD_COUNT] = {
     [T_UI32]         = "i32",
     [T_UI64]         = "i64",
     
-    [T_F32]         = "f32",
-    [T_F64]         = "f64",
+    [T_F32]         = "float",
+    [T_F64]         = "double",
 
     [T_BOOL]        = "i1",
 
@@ -462,7 +479,9 @@ ex_str_t gen_identifier(FILE* file, astree_node_t* node){
     map_value_t search_res = list_wide_search(node->map_list, node->node_type_specific.id.name);
 
     if (node->is_l_side){
-        return search_res.unique_name;
+         ex_str_t ex_s2 = ex_str_create();
+         ex_str_add(&ex_s2, search_res.unique_name.data);
+         return ex_s2;
     }
     
     if (node->result_expression_type.word == T_ARRAY){
@@ -530,7 +549,15 @@ ex_str_t gen_var_decl(FILE* file, astree_node_t* node){
 ex_str_t gen_literal(FILE* file, astree_node_t* node){
     ex_str_t ex_s = ex_str_create();
     char val[50];
-    sprintf(val, "%lli", node->node_type_specific.lit.literal_value.int_value);
+    if (node->node_type_specific.lit.literal_type == LIT_FLOAT){
+        snprintf(val, sizeof(val), "%.9g", (double)node->node_type_specific.lit.literal_value.float_value);
+        if (strchr(val, '.') == NULL && strchr(val, 'e') == NULL && strchr(val, 'E') == NULL){
+            strncat(val, ".0", sizeof(val) - strlen(val) - 1);
+        }
+    }
+    else{
+        sprintf(val, "%lli", node->node_type_specific.lit.literal_value.int_value);
+    }
     ex_str_add(&ex_s, val);
 
     return ex_s;
@@ -671,6 +698,11 @@ ex_str_t gen_bin_op_impl(FILE* file, ex_str_t left, ex_str_t right, bin_op_type_
         );
         
         
+    }
+    else if (is_float_type(left_type.word) || is_float_type(right_type.word)){
+        type_word_type_t op_type = is_float_type(left_type.word) ? left_type.word : right_type.word;
+        ir_out(file, "%s = %s %s %s, %s", out_rg.data, bin_op_to_ir_float[op], t_word_to_ir[op_type], left.data, right.data);
+        ir_out_nl(file);
     }
     else {
         bool is_sign = is_signed(left_type.word);
@@ -870,7 +902,12 @@ ex_str_t gen_unary_op(FILE* file, astree_node_t* node){
     else if (node->node_type_specific.unary.unary_type == UN_VALUE_NEGATION){
         ex_str_t rg = gen_ir(file, node->nodes[0]);
         ex_str_t out_rg = get_tmp_rg();
-        ir_out(file, "%s = mul %s, %s -1", out_rg.data, t_word_to_ir[node->nodes[0]->result_expression_type.word], rg.data);
+        if (is_float_type(node->nodes[0]->result_expression_type.word)){
+            ir_out_line(file, "%s = fneg %s %s", out_rg.data, t_word_to_ir[node->nodes[0]->result_expression_type.word], rg.data);
+        }
+        else{
+            ir_out_line(file, "%s = mul %s, %s -1", out_rg.data, t_word_to_ir[node->nodes[0]->result_expression_type.word], rg.data);
+        }
         return out_rg;
     }
     else if (node->node_type_specific.unary.unary_type == UN_LOGICAL_NEGATION){

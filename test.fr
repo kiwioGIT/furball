@@ -1,25 +1,19 @@
 
 external fn putchar(char c) -> void;
 external fn printf(->char c, cvariadic var) -> void;
+external fn puts(->char c) -> void;
 
-fn print_str(->char str) -> char{
-    for (mut i32 i = 0; str->[i] as bool; i = i + 1){
-        putchar(str->[i]);
-    }
-    return 0 as char;
+fn printv3(i32[3] v) -> void {
+    printf(->"(%i, %i, %i)\n", v[0], v[1], v[2]);
 }
 
 fn main() -> i32 {
-
-    char[8] str = "abcdefg";
-    char[] str2 = "%s";
-    //printf(->"%s\n", ->str);
-    for (mut i32 i = 0; str[i] as bool; i = i + 1){
-        putchar(str[i]);
-    }
-    print_str(->str);
+    mut i32[3] v = [1, 2, 3] + [4, 6, 6] * 2;
+    mut i32[3] u = [0, 0, 1];
     
-    return 123;
+    printf(->"?xd\n");
+    printv3(v + u);
+    return 0;
 }
 
 

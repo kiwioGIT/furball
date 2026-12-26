@@ -307,6 +307,10 @@ token_type_t op_to_token_type(char* str, char* str_end){
 
 
 void add_token_to_page(token_page_t* page, token_t tk){
+    if (page->size >= page->capacity){
+        page->capacity = page->capacity == 0 ? 1000 : page->capacity * 2;
+        page->tokens = (token_t*)realloc(page->tokens, sizeof(token_t) * page->capacity);
+    }
     page->tokens[page->size++] = tk;
 }
 
@@ -359,6 +363,25 @@ bool try_read_scalar_literal(char** i_str, token_page_t* page, token_t* return_t
         }
 }
 
+static bool decode_escape_char(char escaped, char* out){
+    switch (escaped){
+    case 'n':  *out = '\n'; return true;
+    case 't':  *out = '\t'; return true;
+    case 'r':  *out = '\r'; return true;
+    case 'a':  *out = '\a'; return true;
+    case 'b':  *out = '\b'; return true;
+    case 'f':  *out = '\f'; return true;
+    case 'v':  *out = '\v'; return true;
+    case '\\': *out = '\\'; return true;
+    case '\'': *out = '\''; return true;
+    case '"':  *out = '"';  return true;
+    case '?':  *out = '?';  return true;
+    case '0':  *out = '\0'; return true;
+    default:
+        return false;
+    }
+}
+
 bool try_read_char_literal(char** i_str, token_page_t* page, token_t* return_token){
     if (**i_str != '\''){ return false;}
 
@@ -386,25 +409,7 @@ bool try_read_char_literal(char** i_str, token_page_t* page, token_t* return_tok
     }
     else if (str_end - str_start == 2 && str_start[0] == '\\'){
         char escaped = 0;
-        bool valid_escape = true;
-        switch (str_start[1]){
-        case 'n':  escaped = '\n'; break;
-        case 't':  escaped = '\t'; break;
-        case 'r':  escaped = '\r'; break;
-        case 'a':  escaped = '\a'; break;
-        case 'b':  escaped = '\b'; break;
-        case 'f':  escaped = '\f'; break;
-        case 'v':  escaped = '\v'; break;
-        case '\\': escaped = '\\'; break;
-        case '\'': escaped = '\''; break;
-        case '"':  escaped = '"';  break;
-        case '?':  escaped = '?';  break;
-        case '0':  escaped = '\0'; break;
-        default:
-            valid_escape = false;
-            break;
-        }
-        if (valid_escape){
+        if (decode_escape_char(str_start[1], &escaped)){
             *return_token = (token_t){.type = TK_CHAR_LITERAL, .value = {.c = escaped}};
         }
         else{
@@ -423,14 +428,63 @@ bool try_read_string_literal(char** i_str, token_page_t* page, token_t* return_t
     ++(*i_str);
     char* str_start = *i_str;
 
-    while (**i_str != '"') {++(*i_str); }
+    while (**i_str && **i_str != '"' && **i_str != '\n'){
+        if (**i_str == '\\'){
+            ++(*i_str);
+            if (!**i_str || **i_str == '\n'){ break; }
+        }
+        ++(*i_str);
+    }
+
+    if (**i_str != '"'){
+        *return_token = (token_t){.type = TK_ERROR, .value = { .i = 0}};
+        return true;
+    }
 
     char* str_end = *i_str;
     ++(*i_str);
 
+    size_t raw_len = (size_t)(str_end - str_start);
+    char* decoded = (char*)malloc(raw_len + 1);
+    if (decoded == NULL){
+        *return_token = (token_t){.type = TK_ERROR, .value = { .i = 0}};
+        return true;
+    }
+
+    size_t out_len = 0;
+    bool valid = true;
+    for (char* p = str_start; p < str_end; ){
+        if (*p == '\\'){
+            if (p + 1 >= str_end){
+                valid = false;
+                break;
+            }
+            char escaped = 0;
+            if (!decode_escape_char(p[1], &escaped)){
+                valid = false;
+                break;
+            }
+            decoded[out_len++] = escaped;
+            p += 2;
+        }
+        else{
+            decoded[out_len++] = *p;
+            ++p;
+        }
+    }
+
+    if (!valid){
+        free(decoded);
+        *return_token = (token_t){.type = TK_ERROR, .value = { .i = 0}};
+        return true;
+    }
+
+    decoded[out_len] = '\0';
+
     token_t new_token;
     new_token.type = TK_STRING_LITERAL;
-    new_token.value.s = dyn_str_from_view(str_start, str_end - str_start);
+    new_token.value.s.data = decoded;
+    new_token.value.s.size = (int)out_len;
     *return_token = new_token;
     return true;
 }
@@ -517,7 +571,7 @@ token_page_t tokenize(char* filepath){
 
     char* page_text_start = text;
 
-    token_page_t page = {.tokens = (token_t*)malloc(sizeof(token_t) * 1000), .size = 0};
+    token_page_t page = {.tokens = (token_t*)malloc(sizeof(token_t) * 1000), .size = 0, .capacity = 1000};
     char* i_str = page_text_start;
     size_t nl_count = 2;
     char* last_nl = page_text_start - 1;

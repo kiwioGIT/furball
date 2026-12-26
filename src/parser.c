@@ -71,7 +71,7 @@ astree_node_t* create_literal(literal_type_t lit_type, void* value, text_locatio
         break;
     case LIT_FLOAT:
         node->node_type_specific.lit.literal_value.float_value = *(float*)value;
-        node->node_type_specific.lit.type_word = T_F32;
+        node->node_type_specific.lit.type_word = T_UNKNOWN_NUMERIC;
         break;
     case LIT_STRING:
         node->node_type_specific.lit.literal_value.string_value = dyn_str_duplicate(*(dyn_string_t*)value);

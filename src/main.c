@@ -16,13 +16,48 @@
 
 
 
+static void append_clang_arg(ex_str_t* command, const char* arg){
+    bool needs_quotes = false;
+    for (const char* p = arg; *p; ++p){
+        if (*p == ' ' || *p == '\t' || *p == '&' || *p == '|' || *p == '<' || *p == '>' || *p == '(' || *p == ')' || *p == '^'){
+            needs_quotes = true;
+            break;
+        }
+    }
+
+    if (!needs_quotes){
+        ex_str_add(command, arg);
+        return;
+    }
+
+    ex_str_put(command, '"');
+    for (const char* p = arg; *p; ++p){
+        if (*p == '"'){
+            ex_str_put(command, '\\');
+        }
+        ex_str_put(command, *p);
+    }
+    ex_str_put(command, '"');
+}
+
 int main(int argc, char** argv){
+
+    if (argc < 2) {
+        fprintf(stderr, "usage: %s <file> [-l] [-p] [-f] [-O] [-o output] [-- clang-args...]\n", argv[0]);
+        return 1;
+    }
 
     char* filepath = argv[1];
     printf("EYO?\n");
-    if (argc < 2) {
-        fprintf(stderr, "usage: %s <file> [-l] [-p]\n", argv[0]);
-        return 1;
+
+    int furc_argc = argc;
+    int clang_args_start = argc;
+    for (int i = 2; i < argc; ++i){
+        if (strcmp(argv[i], "--") == 0){
+            furc_argc = i;
+            clang_args_start = i + 1;
+            break;
+        }
     }
 
     char* out_file = "out.exe";
@@ -33,7 +68,7 @@ int main(int argc, char** argv){
     bool do_optimize = false;
     optind = 2;
     int opt;
-    while ((opt = getopt(argc, argv, "lpo:fO")) != -1) {
+    while ((opt = getopt(furc_argc, argv, "lpo:fO")) != -1) {
         switch (opt) {
         case 'l':
             do_print_lexer_out = true;
@@ -124,6 +159,11 @@ int main(int argc, char** argv){
         }
         else{
             ex_str_add(&comp_comnd, " -O3");
+        }
+
+        for (int i = clang_args_start; i < argc; ++i){
+            ex_str_add(&comp_comnd, " ");
+            append_clang_arg(&comp_comnd, argv[i]);
         }
 
         int r = system(comp_comnd.data);
